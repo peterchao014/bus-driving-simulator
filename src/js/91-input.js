@@ -150,6 +150,8 @@ const btnDoor = document.getElementById('btnDoor');
 const doorTxt = document.getElementById('doorTxt');
 const btnWiper = document.getElementById('btnWiper');
 const wiperTxt = document.getElementById('wiperTxt');
+const btnEngine = document.getElementById('btnEngine');
+const engineTxt = document.getElementById('engineTxt');
 const btnSound = document.getElementById('btnSound');
 const soundTxt = document.getElementById('soundTxt');
 const gearTxt = document.getElementById('gearTxt');
@@ -184,12 +186,25 @@ function toggleWiper(){
 }
 btnDoor.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleDoor(); });
 btnWiper.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleWiper(); });
+btnEngine.addEventListener('pointerdown', (e) => { e.preventDefault(); toggleEngine(); });
+
 btnSound.addEventListener('pointerdown', (e) => {
   e.preventDefault();
   const on = AUDIO.toggle();
   soundTxt.textContent = on ? '开' : '关';
   btnSound.classList.toggle('on', on);
 });
+
+/* ---- 引擎 ---- */
+function toggleEngine(){
+  AUDIO.init();
+  state.engineOn = !state.engineOn;
+  if (state.engineOn) AUDIO.engineStart();
+  else AUDIO.engineStop();
+  engineTxt.textContent = state.engineOn ? '开' : '关';
+  btnEngine.classList.toggle('on', state.engineOn);
+  showToast(state.engineOn ? '引擎已启动' : '引擎已熄火', '');
+}
 
 /* ---- 键盘 ---- */
 const keys = Object.create(null);

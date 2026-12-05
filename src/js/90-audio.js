@@ -39,8 +39,13 @@ const AUDIO = (function(){
     ready = true;
   }
 
-  function engine(vNorm, gas, rev){
-    if (!ready || muted) return;
+  function engine(vNorm, gas, rev, on){
+    if (!ready) return;
+    if (!on || muted){
+      eng.eg.gain.value = 0;
+      eng.ng.gain.value = 0;
+      return;
+    }
     const k = Math.min(1, vNorm);
     const f = 44 + k * 56 + (gas ? 11 : 0) + (rev ? 5 : 0);
     eng.osc.frequency.value = f;
@@ -108,6 +113,37 @@ const AUDIO = (function(){
         airHiss(DOOR_T * 0.94, 0.0192, 2400, 760, 0.5);
         setTimeout(() => tone(104, 0.09, 0.0144, 'triangle'), (DOOR_T - 0.14) * 1000);
       }
+    },
+    /* NPC 双音喇叭 */
+    honk(){
+      if (!ready || muted) return;
+      const t = ctx.currentTime, dur = 0.6;
+      for (const f of [392, 523]){
+        const o = ctx.createOscillator(); o.type = 'square'; o.frequency.value = f;
+        const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 1900;
+        const g = ctx.createGain();
+        g.gain.setValueAtTime(0.0001, t);
+        g.gain.linearRampToValueAtTime(0.07, t + 0.03);
+        g.gain.setValueAtTime(0.07, t + dur - 0.12);
+        g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+        o.connect(lp); lp.connect(g); g.connect(master);
+        o.start(t); o.stop(t + dur + 0.05);
+      }
+    },
+    /* 启动引擎：三下起动机 + 着车后的爬升 */
+    engineStart(){
+      if (!ready || muted) return;
+      for (let i = 0; i < 3; i++){
+        setTimeout(() => { tone(58, 0.06, 0.10, 'square'); hiss(0.05, 0.06, 950); }, i * 145);
+      }
+      setTimeout(() => tone(72, 0.55, 0.07, 'sawtooth'), 470);
+    },
+    /* 熄火：拧钥匙的金属声 + 转速下坠 */
+    engineStop(){
+      if (!ready || muted) return;
+      hiss(0.07, 0.09, 2600);
+      setTimeout(() => tone(148, 0.18, 0.05, 'triangle'), 65);
+      setTimeout(() => tone(46, 0.55, 0.05, 'sawtooth'), 140);
     },
     bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
     chime(){ tone(1180, 0.11, 0.18); setTimeout(() => tone(1420, 0.15, 0.14), 135); },

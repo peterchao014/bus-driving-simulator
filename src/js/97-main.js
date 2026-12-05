@@ -12,8 +12,9 @@ function loop(){
   if (dt > 0.06) dt = 0.06;
   if (dt < 0) dt = 0;
 
-  updatePhysics(dt);
   updateChunks();
+  updateTraffic(dt);
+  updatePhysics(dt);
   updateStops(dt);
   updateView(dt);
   wheelRing.style.transform = 'rotate(' + state.wheelDeg.toFixed(2) + 'deg)';
@@ -41,6 +42,7 @@ layout();
 setLabels();
 state.fuel = 100;
 updateChunks();
+initTraffic();
 updateView(0.016);
 drawCluster();
 requestAnimationFrame(loop);

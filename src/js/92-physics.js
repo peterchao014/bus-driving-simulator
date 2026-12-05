@@ -31,7 +31,7 @@ function updatePhysics(dt){
   const cap = state.gear === 'D' ? MAX_FWD : MAX_REV;
 
   let accel = 0;
-  if (state.gas && dir !== 0 && state.fuel > 0.5){
+  if (state.gas && dir !== 0 && state.fuel > 0.5 && state.engineOn){
     const ratio = Math.min(1, Math.abs(state.v) / cap);
     accel += dir * (3.2 * (1 - ratio) + 0.45);
   }
@@ -78,7 +78,7 @@ function updatePhysics(dt){
   state.doorAmt += clamp(targetDoor - state.doorAmt, -doorSpd, doorSpd);
 
   if (state.wiper) state.wiperPhase += dt * 5.4;
-  AUDIO.engine(Math.min(1, Math.abs(state.v) / MAX_FWD), state.gas, state.gear === 'R');
+  AUDIO.engine(Math.min(1, Math.abs(state.v) / MAX_FWD), state.gas, state.gear === 'R', state.engineOn);
 
   // 起步时车门没关 → 自动关门（上客中除外）
   if (state.doorOpen && stopPhase !== 'boarding' && Math.abs(state.v) > 1.2){
@@ -142,6 +142,7 @@ function resolveCollision(){
     for (const b of ud.boxes) test(b);
   }
   for (const b of stationBoxes) test(b);
+  for (const b of npcBoxes) test(b);
   if (hit){
     if (Math.abs(state.v) > 2 && performance.now() - lastCrashToast > 2200){
       AUDIO.thud();

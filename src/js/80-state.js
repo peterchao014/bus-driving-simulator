@@ -6,6 +6,7 @@ const state = {
   gas: false, brake: false,
   offroad: false, offroadBlend: 0,
   doorOpen: false, doorAmt: 0,
+  engineOn: false,
   wiper: false, wiperPhase: 0,
   fuel: 100, temp: 42,
   lookYaw: 0, lookPitch: 0,

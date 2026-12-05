@@ -100,6 +100,19 @@ function dashLine(b, fixed, from, to, alongZ){
   }
 }
 
+/* 每条道路的“同向双车道”所在方向：优先取路线段方向，否则按轴向默认(+1) */
+function routeDirFor(alongZ, coord){
+  for (let i = 0, n = Math.min(routeLegs.length, 24); i < n; i++){
+    const l = routeLegs[i];
+    if (alongZ){
+      if (l.dz !== 0 && Math.abs(l.sx - coord) < 0.5) return l.dz > 0 ? 1 : -1;
+    } else {
+      if (l.dx !== 0 && Math.abs(l.sz - coord) < 0.5) return l.dx > 0 ? 1 : -1;
+    }
+  }
+  return 1;
+}
+
 function mergeBoxes(items, mat){
   const P = GEO.unitBox.attributes.position, N = GEO.unitBox.attributes.normal;
   const U = GEO.unitBox.attributes.uv, I = GEO.unitBox.index;
@@ -154,6 +167,7 @@ function buildCell(ix, iz){
   g.userData = { cx: (X0 + X1) / 2, cz: (Z0 + Z1) / 2, boxes: [] };
 
   const roadB = quadBuilder(), walkB = quadBuilder(), dashB = quadBuilder(), edgeB = quadBuilder();
+  const yellowB = quadBuilder();
   const cxL = ix * GRID, cxR = (ix + 1) * GRID;
   const czB = iz * GRID, czT = (iz + 1) * GRID;
   const vHoles = [[cxL - RW, cxL + RW], [cxR - RW, cxR + RW]];
@@ -162,11 +176,14 @@ function buildCell(ix, iz){
   for (const cx of [cxL, cxR]){
     const x0 = Math.max(cx - RW, X0), x1 = Math.min(cx + RW, X1);
     if (x1 - x0 < 0.05) continue;
+    const sgn = routeDirFor(true, cx);          // 同向车流沿 z 的符号
+    const dashX = cx - sgn * 2.33;              // 同向两车道之间的白虚线
+    const yellowX = cx + sgn * 2.33;            // 同向与逆向之间的黄实线
     const segs = segSub(Z0, Z1, hHoles);
     for (const [a, b] of segs){
       roadB.rect(x0, x1, a, b, 4);
-      dashLine(dashB, cx - 2.33, a, b, true);
-      dashLine(dashB, cx + 2.33, a, b, true);
+      dashLine(dashB, dashX, a, b, true);
+      yellowB.rect(yellowX - 0.09, yellowX + 0.09, a, b, 1);
       edgeB.rect(cx - 6.62, cx - 6.44, a, b, 1);
       edgeB.rect(cx + 6.44, cx + 6.62, a, b, 1);
     }
@@ -174,11 +191,14 @@ function buildCell(ix, iz){
   for (const cz of [czB, czT]){
     const z0 = Math.max(cz - RW, Z0), z1 = Math.min(cz + RW, Z1);
     if (z1 - z0 < 0.05) continue;
+    const sgn = routeDirFor(false, cz);         // 同向车流沿 x 的符号
+    const dashZ = cz + sgn * 2.33;
+    const yellowZ = cz - sgn * 2.33;
     const segs = segSub(X0, X1, vHoles);
     for (const [a, b] of segs){
       roadB.rect(a, b, z0, z1, 4);
-      dashLine(dashB, cz - 2.33, a, b, false);
-      dashLine(dashB, cz + 2.33, a, b, false);
+      dashLine(dashB, dashZ, a, b, false);
+      yellowB.rect(a, b, yellowZ - 0.09, yellowZ + 0.09, 1);
       edgeB.rect(a, b, cz - 6.62, cz - 6.44, 1);
       edgeB.rect(a, b, cz + 6.44, cz + 6.62, 1);
     }
@@ -218,7 +238,9 @@ function buildCell(ix, iz){
   dashMesh.position.y = 0.046;
   const edgeMesh = new THREE.Mesh(edgeB.geo(), MAT.lineWhite);
   edgeMesh.position.y = 0.048;
-  g.add(roadMesh, walkMesh, dashMesh, edgeMesh);
+  const yellowMesh = new THREE.Mesh(yellowB.geo(), MAT.lineYellow);
+  yellowMesh.position.y = 0.047;
+  g.add(roadMesh, walkMesh, dashMesh, edgeMesh, yellowMesh);
 
   /* 楼群 */
   const rnd = mulberry32(((ix + 500) * 73856093) ^ ((iz + 500) * 19349663));
