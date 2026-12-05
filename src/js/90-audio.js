@@ -97,8 +97,8 @@ const AUDIO = (function(){
     o.start(t); o.stop(t + dur + 0.06);
   }
 
-  /* 拧钥匙：纯粹的机械“咔——哒”，两下干噪瞬态，不带任何音调 */
-  function keyTurn(){
+  /* 拧钥匙：纯粹的机械两段声，启动“咔→哒”，熄火“哒→咔”（顺序正好相反） */
+  function keyTurn(reverse){
     if (!ready || muted) return;
     /* 一下脆响：极短噪声脉冲，几乎不拖尾 */
     const burst = (t, dur, f0, q, gain) => {
@@ -108,21 +108,23 @@ const AUDIO = (function(){
       bp.frequency.value = f0; bp.Q.value = q;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(gain, t + 0.0012);       // 近乎瞬时起音
-      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);   // 干、短，不嗡
+      g.gain.linearRampToValueAtTime(gain, t + 0.0012);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
       src.connect(bp); bp.connect(g); g.connect(master);
       src.start(t, Math.random() * 1.3); src.stop(t + dur + 0.015);
     };
     const t0 = ctx.currentTime;
 
-    /* 第一声“咔”：锁舌弹开的硬碰，高频为主 */
-    burst(t0,         0.040, 3900, 1.5, 0.17);
-    burst(t0 + 0.002, 0.026, 1500, 1.0, 0.09);
+    /* 两个音色固定的角色：咔（高、硬）和 哒（略低、略重） */
+    const KA = { f: 3900, q: 1.5, dur: 0.040, g: 0.17, sub: { f: 1500, q: 1.0, dur: 0.026, g: 0.09 } };
+    const DA = { f: 2600, q: 1.4, dur: 0.048, g: 0.15, sub: { f:  980, q: 1.0, dur: 0.032, g: 0.075 } };
 
-    /* 第二声“哒”：钥匙转到底的锁芯回位，略低、略重 */
-    const t1 = t0 + 0.115;
-    burst(t1,         0.048, 2600, 1.4, 0.15);
-    burst(t1 + 0.002, 0.032,  980, 1.0, 0.075);
+    const seq = reverse ? [DA, KA] : [KA, DA];
+    seq.forEach((p, i) => {
+      const t = t0 + i * 0.115;
+      burst(t, p.dur, p.f, p.q, p.g);
+      burst(t + 0.002, p.sub.dur, p.sub.f, p.sub.q, p.sub.g);
+    });
   }
 
   return {
@@ -158,9 +160,9 @@ const AUDIO = (function(){
         o.start(t); o.stop(t + dur + 0.05);
       }
     },
-    /* 启动 / 熄火：都是拧钥匙的“咔哒”声 */
-    engineStart(){ keyTurn(); },
-    engineStop(){ keyTurn(); },
+    /* 启动“咔哒”，熄火“哒咔”，两段顺序相反 */
+    engineStart(){ keyTurn(false); },
+    engineStop(){ keyTurn(true); },
     bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
     chime(){ tone(1180, 0.11, 0.18); setTimeout(() => tone(1420, 0.15, 0.14), 135); },
     thud(){ tone(70, 0.22, 0.30, 'triangle'); hiss(0.20, 0.20, 320); },
