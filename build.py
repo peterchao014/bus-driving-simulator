@@ -2,14 +2,15 @@
 """构建脚本：把 src/ 下的分模块源码合成单文件 公交驾驶模拟器.html（发布用）。
 
 用法： python3 build.py
-产物： ./公交驾驶模拟器.html（单文件、无本地依赖，可直接上传/发布）
+产物： dist/公交驾驶模拟器.html（单文件、无本地依赖，可直接上传/发布；dist/ 不进版本库）
 """
 import base64
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / "src"
-OUT = ROOT / "公交驾驶模拟器.html"
+OUT_DIR = ROOT / "dist"
+OUT = OUT_DIR / "公交驾驶模拟器.html"
 VENDOR_THREE = ROOT / "vendor" / "three.module.js"
 
 # 源文件顺序即拼接顺序，必须保持依赖自底向上（被依赖的模块在前）
@@ -51,6 +52,7 @@ def build() -> pathlib.Path:
     assert "{{STYLE}}" in shell and "{{SCRIPT}}" in shell, "index.html 缺少占位符"
     assert "__THREE_B64__" not in js, "three.js 内嵌失败"
     out = shell.replace("{{STYLE}}", css).replace("{{SCRIPT}}", js)
+    OUT_DIR.mkdir(parents=True, exist_ok=True)
     OUT.write_text(out, encoding="utf-8")
     return OUT
 
