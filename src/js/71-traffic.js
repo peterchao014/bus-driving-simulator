@@ -2,7 +2,7 @@
    6.5 NPC 公交（右侧两车道同向 + 左侧一车道逆向）
    ============================================================ */
 const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB）
-const NPC_COUNT = 18;                 // 公交与小轿车混流，总量
+const NPC_COUNT = 26;                 // 公交与小轿车混流，总量
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
 const NPC_LANE_RIGHT = 4.47;      // 最右车道中心
@@ -97,25 +97,58 @@ function npcApply(n){
   n.group.rotation.y = Math.atan2(-n.dx, -n.dz);
 }
 
-/* 在玩家附近重新放置一辆 NPC */
-function npcSpawn(n){
-  const alongZ = Math.random() < 0.5;
+/* 玩家当前所在的那条主路：方向、中心线、以及玩家在车道上的偏移 */
+function playerRoad(){
+  const yaw = state.yaw;
+  const fx = -Math.sin(yaw), fz = -Math.cos(yaw);
+  const alongZ = Math.abs(fz) >= Math.abs(fx);
+  const sgn = alongZ ? (fz >= 0 ? 1 : -1) : (fx >= 0 ? 1 : -1);
   const px = bus.position.x, pz = bus.position.z;
-  const near = Math.round((alongZ ? px : pz) / GRID);
-  const base = (near + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2))) * GRID;
+  const base = Math.round((alongZ ? px : pz) / GRID) * GRID;
+  const laneNow = alongZ ? (base - px) * sgn : (pz - base) * sgn;
+  return { alongZ, sgn, base, laneNow };
+}
 
-  const roadSgn = routeDirFor(alongZ, base);            // 该道路同向车流方向
-  const sameDir = Math.random() < 0.62;                 // 多数与道路同向
-  const dsign = sameDir ? roadSgn : -roadSgn;
-  n.dx = alongZ ? 0 : dsign;
-  n.dz = alongZ ? dsign : 0;
-  n.base = base;
-  n.along = (alongZ ? pz : px) + (Math.random() < 0.5 ? -1 : 1) * (35 + Math.random() * 150);
+/* 在玩家附近重新放置一辆 NPC（相当一部分直接放在玩家自己的这条路上） */
+function npcSpawn(n){
+  const pr = playerRoad();
+  const px = bus.position.x, pz = bus.position.z;
 
-  let laneOff = NPC_LANE_OPP;                            // 逆向只走左侧一条
-  if (sameDir) laneOff = Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID;
-  n.laneTarget = laneOff;
-  n.laneNow = laneOff;
+  /* 55% 直接投放到玩家正在跑的主路：多数是前方同向车辆，少数是对向车 */
+  if (Math.random() < 0.55){
+    const sameDir = Math.random() < 0.72;
+    const dsign = sameDir ? pr.sgn : -pr.sgn;
+    n.dx = pr.alongZ ? 0 : dsign;
+    n.dz = pr.alongZ ? dsign : 0;
+    n.base = pr.base;
+    const dist = 32 + Math.random() * 130;
+    n.along = (pr.alongZ ? pz : px) + pr.sgn * dist;
+    /* 同向：跟玩家同车道或中间车道；对向：黄线那侧 */
+    const laneOff = sameDir
+      ? (Math.random() < 0.45 ? Math.abs(pr.laneNow || NPC_LANE_RIGHT) : NPC_LANE_MID)
+      : -Math.abs(pr.laneNow || 4.67);
+    n.laneTarget = laneOff;
+    n.laneNow = laneOff;
+    n.cruise = 0;   // 占位，下面按车型重算
+  } else {
+    const alongZ = Math.random() < 0.5;
+    const near = Math.round((alongZ ? px : pz) / GRID);
+    const base = (near + (Math.random() < 0.5 ? -1 : 1) * (1 + Math.floor(Math.random() * 2))) * GRID;
+
+    const roadSgn = routeDirFor(alongZ, base);          // 该道路同向车流方向
+    const sameDir = Math.random() < 0.62;               // 多数与道路同向
+    const dsign = sameDir ? roadSgn : -roadSgn;
+    n.dx = alongZ ? 0 : dsign;
+    n.dz = alongZ ? dsign : 0;
+    n.base = base;
+    n.along = (alongZ ? pz : px) + (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 140);
+
+    const laneOff = sameDir
+      ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID)
+      : NPC_LANE_OPP;                                  // 逆向只走左侧一条
+    n.laneTarget = laneOff;
+    n.laneNow = laneOff;
+  }
 
   /* 车型：公交约三成，其余小轿车；尺寸与速度随车型变化 */
   n.type = Math.random() < 0.38 ? 'bus' : 'car';
@@ -224,8 +257,8 @@ function updateTraffic(dt){
 
     /* 离玩家太远 → 重新投放 */
     const dxp = n.wx - bus.position.x, dzp = n.wz - bus.position.z;
-    if (dxp * dxp + dzp * dzp > 330 * 330) npcSpawn(n);
-    n.group.visible = (dxp * dxp + dzp * dzp) < 260 * 260;
+    if (dxp * dxp + dzp * dzp > 300 * 300) npcSpawn(n);
+    n.group.visible = (dxp * dxp + dzp * dzp) < 300 * 300;
   }
 
   /* 重建碰撞箱 */
