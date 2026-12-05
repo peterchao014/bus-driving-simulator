@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, minimum-scale=1.0, user-scalable=no, viewport-fit=cover"/>
+<meta name="apple-mobile-web-app-capable" content="yes"/>
+<meta name="theme-color" content="#0a0f14"/>
+<title>公交驾驶模拟器 3D</title>
+<style>
+{{STYLE}}
+</style>
+</head>
+<body>
+<div id="screen">
+  <div id="stage">
+    <canvas id="webgl"></canvas>
+    <div id="vignette"></div>
+
+    <div id="hud">
+      <div class="gauge">
+        <canvas id="cluster"></canvas>
+        <div class="chips">
+          <div class="chip" id="gearChip"><span id="gearTxt">D 前进挡</span></div>
+          <div class="chip"><span id="odo">0</span><span class="small">米</span></div>
+          <div class="chip"><span id="stopCnt">0</span><span class="small">站</span></div>
+        </div>
+      </div>
+
+      <div class="nav" id="nav"><span class="navArrow" id="navArrow">↑</span><span class="navCol"><span class="navMain" id="navMain">直行</span><span class="navSub" id="navSub">220 米</span></span></div>
+      <div class="banner" id="banner"><span class="b1" id="b1">下一站</span><span class="b2" id="b2"></span></div>
+      <div class="toast" id="toast"><span id="toastTxt"></span></div>
+      <div class="hint" id="hint"><span>按导航行驶 · 左下方向盘 · 右侧挡把 · 拖画面环视 · 到站停稳开门</span></div>
+
+      <div class="wheelWrap" id="wheelWrap">
+        <div class="wheelRing" id="wheelRing">
+          <svg viewBox="0 0 120 120" preserveAspectRatio="xMidYMid meet">
+            <defs>
+              <linearGradient id="wg" x1="0" y1="0" x2="0" y2="1">
+                <stop offset="0" stop-color="#708396"/>
+                <stop offset="0.5" stop-color="#3b4a5c"/>
+                <stop offset="1" stop-color="#232d39"/>
+              </linearGradient>
+            </defs>
+            <circle cx="60" cy="60" r="57" fill="none" stroke="rgba(4,8,12,.55)" stroke-width="3"/>
+            <circle cx="60" cy="60" r="51" fill="none" stroke="url(#wg)" stroke-width="13"/>
+            <circle cx="60" cy="60" r="51" fill="none" stroke="rgba(255,255,255,.16)" stroke-width="2"/>
+            <g stroke="#93a9bd" stroke-width="7" stroke-linecap="round">
+              <line x1="60" y1="60" x2="60" y2="20"/>
+              <line x1="60" y1="60" x2="25" y2="81"/>
+              <line x1="60" y1="60" x2="95" y2="81"/>
+            </g>
+            <circle cx="60" cy="60" r="15" fill="#1b2530" stroke="#788ea3" stroke-width="2"/>
+            <text x="60" y="64" text-anchor="middle" font-size="11" fill="#a9c0d6" font-family="sans-serif" letter-spacing="1">BUS</text>
+            <circle cx="60" cy="9" r="3" fill="#8fd7ff" opacity=".75"/>
+          </svg>
+        </div>
+      </div>
+
+      <div class="ctrlRight">
+        <div class="toggleRow">
+          <button class="toggleBtn" id="btnDoor"><span class="t">车门</span><span class="s" id="doorTxt">已关</span></button>
+          <button class="toggleBtn" id="btnWiper"><span class="t">雨刮</span><span class="s" id="wiperTxt">关</span></button>
+          <button class="toggleBtn on" id="btnSound"><span class="t">声音</span><span class="s" id="soundTxt">开</span></button>
+        </div>
+        <div class="pedalRow">
+          <button class="pedal brake" id="btnBrake"><span class="lbl">刹车</span></button>
+          <button class="pedal gas" id="btnGas"><span class="lbl">油门</span></button>
+          <div class="stick" id="stick">
+            <div class="stickTrack"></div>
+            <div class="stickSlot"></div>
+            <span class="stickLbl d active" id="lblD">D</span>
+            <span class="stickLbl n" id="lblN">N</span>
+            <span class="stickLbl r" id="lblR">R</span>
+            <div class="stickKnob" id="stickKnob"></div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <div id="loading"><span>正在启动车辆…</span></div>
+  </div>
+</div>
+
+<script type="module">
+{{SCRIPT}}
+</script>
+</body>
+</html>

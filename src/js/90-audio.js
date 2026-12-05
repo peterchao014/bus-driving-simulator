@@ -1,0 +1,97 @@
+/* ============================================================
+   8. 音效（Web Audio 程序化合成，无外部素材）
+   ============================================================ */
+const AUDIO = (function(){
+  let ctx = null, master = null, eng = null, noiseBuf = null, muted = false, ready = false;
+
+  function makeNoise(sec){
+    const n = Math.floor(ctx.sampleRate * sec);
+    const b = ctx.createBuffer(1, n, ctx.sampleRate);
+    const d = b.getChannelData(0);
+    for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+    return b;
+  }
+
+  function init(){
+    if (ready) return;
+    const AC = window.AudioContext || window.webkitAudioContext;
+    if (!AC) return;
+    ctx = new AC();
+    if (ctx.state === 'suspended') ctx.resume();
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(ctx.destination);
+
+    const osc = ctx.createOscillator(); osc.type = 'sawtooth'; osc.frequency.value = 48;
+    const osc2 = ctx.createOscillator(); osc2.type = 'triangle'; osc2.frequency.value = 96;
+    const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 260; lp.Q.value = 1.3;
+    const eg = ctx.createGain(); eg.gain.value = 0;
+    osc.connect(lp); osc2.connect(lp); lp.connect(eg); eg.connect(master);
+    osc.start(); osc2.start();
+
+    noiseBuf = makeNoise(1.5);
+    const ns = ctx.createBufferSource(); ns.buffer = noiseBuf; ns.loop = true;
+    const nf = ctx.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = 640; nf.Q.value = 0.7;
+    const ng = ctx.createGain(); ng.gain.value = 0;
+    ns.connect(nf); nf.connect(ng); ng.connect(master); ns.start();
+
+    eng = { osc, osc2, eg, ng, lp };
+    ready = true;
+  }
+
+  function engine(vNorm, gas, rev){
+    if (!ready || muted) return;
+    const k = Math.min(1, vNorm);
+    const f = 44 + k * 56 + (gas ? 11 : 0) + (rev ? 5 : 0);
+    eng.osc.frequency.value = f;
+    eng.osc2.frequency.value = f * 2.04;
+    eng.lp.frequency.value = 230 + k * 540;
+    eng.eg.gain.value = 0.030 + k * 0.115 + (gas ? 0.030 : 0);
+    eng.ng.gain.value = k * 0.085;
+  }
+
+  function hiss(dur, gain, freq){
+    if (!ready || muted) return;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const flt = ctx.createBiquadFilter(); flt.type = 'bandpass';
+    flt.frequency.value = freq || 1800; flt.Q.value = 1.0;
+    const g = ctx.createGain(); const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.05);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.06);
+  }
+
+  function tone(freq, dur, gain, type){
+    if (!ready || muted) return;
+    const o = ctx.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
+    const g = ctx.createGain(); const t = ctx.currentTime;
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.02);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    o.connect(g); g.connect(master);
+    o.start(t); o.stop(t + dur + 0.06);
+  }
+
+  return {
+    init,
+    engine,
+    door(open){
+      hiss(open ? 0.55 : 0.42, 0.28, 1500);
+      setTimeout(() => tone(open ? 132 : 108, 0.10, 0.20, 'triangle'), open ? 470 : 330);
+    },
+    bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
+    chime(){ tone(1180, 0.11, 0.18); setTimeout(() => tone(1420, 0.15, 0.14), 135); },
+    thud(){ tone(70, 0.22, 0.30, 'triangle'); hiss(0.20, 0.20, 320); },
+    toggle(){
+      init();
+      muted = !muted;
+      if (master) master.gain.value = muted ? 0 : 1;
+      return !muted;
+    },
+    get on(){ return !muted; },
+  };
+})();
+
+document.addEventListener('pointerdown', () => AUDIO.init(), { once: true });

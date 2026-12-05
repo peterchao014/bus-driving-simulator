@@ -1,0 +1,313 @@
+/* ============================================================
+   6. 路网与街景（三车道 + 十字路口）
+   ============================================================ */
+const GRID = 220;     // 道路中心线间距（一个街区）
+const RW = 7.0;       // 道路半宽（三车道共 14 米）
+const LANE_O = 4.67;  // 最右侧车道中心偏移
+const WALK_W = 3.2;   // 人行道宽
+const CELL = GRID;    // 分块边长 = 一个街区
+
+const GEO = {
+  unitBox: new THREE.BoxGeometry(1, 1, 1),
+  trunk: new THREE.CylinderGeometry(0.12, 0.18, 2.6, 5),
+  leaf: new THREE.IcosahedronGeometry(1, 1),
+};
+
+/* 行车路线：直行若干街区，段末左转/右转/继续 */
+const routeLegs = [];
+let routeSeed = 20261205;
+
+const STOP_GAP_MIN = 420;   // 两站最小间隔（米）
+
+function genRoute(sx0, sz0, dx0, dz0, tStart){
+  const rnd = mulberry32(routeSeed++);
+  const legs = [];
+  let x = sx0, z = sz0, dx = dx0, dz = dz0;
+  let sinceStop = tStart;   // 距上一站已走的距离
+  for (let i = 0; i < 90; i++){
+    const firstLong = tStart + 100 > GRID - 30;
+    const blocks = i === 0 ? (firstLong ? 2 : 1) : (rnd() < 0.55 ? 1 : 2);
+    const len = blocks * GRID;
+    let turn = 'straight';
+    if (i >= 1){
+      const r = rnd();
+      turn = r < 0.34 ? 'left' : (r < 0.68 ? 'right' : 'straight');
+    }
+    let stT = null;
+    if (i === 0 && sinceStop + 100 < len - 30){
+      stT = clamp(sinceStop + 100, 70, len - 40);
+    } else if (sinceStop + (len - 40) >= STOP_GAP_MIN){
+      stT = len - 40;
+    }
+    if (stT !== null) sinceStop = len - stT;
+    else sinceStop += len;
+    legs.push({ sx: x, sz: z, dx, dz, len, turn, stT });
+    x += dx * len; z += dz * len;
+    if (turn === 'left'){ const nx = dz, nz = -dx; dx = nx; dz = nz; }
+    else if (turn === 'right'){ const nx = -dz, nz = dx; dx = nx; dz = nz; }
+  }
+  return legs;
+}
+
+routeLegs.push(...genRoute(0, 0, 0, -1, 30));
+
+/* 矩形拼合器 */
+function quadBuilder(){
+  const P = [], U = [], I = [];
+  let n = 0;
+  return {
+    rect(x0, x1, z0, z1, uv){
+      if (x1 - x0 < 0.02 || z1 - z0 < 0.02) return;
+      const w = x1 - x0, d = z1 - z0, u = uv || 4;
+      P.push(x0, 0, z0,  x0, 0, z1,  x1, 0, z1,  x1, 0, z0);
+      U.push(0, 0,  0, d / u,  w / u, d / u,  w / u, 0);
+      I.push(n, n + 1, n + 2, n, n + 2, n + 3);
+      n += 4;
+    },
+    geo(){
+      const g = new THREE.BufferGeometry();
+      g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3));
+      g.setAttribute('uv', new THREE.Float32BufferAttribute(U, 2));
+      g.setIndex(I);
+      g.computeVertexNormals();
+      return g;
+    }
+  };
+}
+
+function segSub(a0, a1, holes){
+  let segs = [[a0, a1]];
+  for (const h of holes){
+    const out = [];
+    for (const [s, e] of segs){
+      if (h[1] <= s || h[0] >= e){ out.push([s, e]); continue; }
+      if (h[0] > s) out.push([s, h[0]]);
+      if (h[1] < e) out.push([h[1], e]);
+    }
+    segs = out;
+  }
+  return segs;
+}
+
+function dashLine(b, fixed, from, to, alongZ){
+  const P = 8.5, DL = 4.4;
+  let s = Math.floor(from / P) * P;
+  for (let v = s; v < to; v += P){
+    const a = Math.max(v + 0.9, from), e = Math.min(v + 0.9 + DL, to);
+    if (e - a < 0.6) continue;
+    if (alongZ) b.rect(fixed - 0.09, fixed + 0.09, a, e, 1);
+    else b.rect(a, e, fixed - 0.09, fixed + 0.09, 1);
+  }
+}
+
+function mergeBoxes(items, mat){
+  const P = GEO.unitBox.attributes.position, N = GEO.unitBox.attributes.normal;
+  const U = GEO.unitBox.attributes.uv, I = GEO.unitBox.index;
+  const pos = [], nor = [], uv = [], idx = [];
+  const m = new THREE.Matrix4(), nm = new THREE.Matrix3(), v = new THREE.Vector3();
+  let off = 0;
+  for (const it of items){
+    m.makeRotationY(it.ry || 0);
+    m.scale(new THREE.Vector3(it.sx, it.sy, it.sz));
+    m.setPosition(it.x, it.y, it.z);
+    nm.getNormalMatrix(m);
+    for (let i = 0; i < P.count; i++){
+      v.fromBufferAttribute(P, i).applyMatrix4(m);
+      pos.push(v.x, v.y, v.z);
+      v.fromBufferAttribute(N, i).applyMatrix3(nm).normalize();
+      nor.push(v.x, v.y, v.z);
+      uv.push(U.getX(i), U.getY(i));
+    }
+    for (let i = 0; i < I.count; i++) idx.push(I.getX(i) + off);
+    off += P.count;
+  }
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3));
+  g.setAttribute('normal', new THREE.Float32BufferAttribute(nor, 3));
+  g.setAttribute('uv', new THREE.Float32BufferAttribute(uv, 2));
+  g.setIndex(idx);
+  return new THREE.Mesh(g, mat);
+}
+
+function addShelter(parent, x, z){
+  const roof = new THREE.Mesh(GEO.unitBox, MAT.sign);
+  roof.scale.set(2.4, 0.12, 5.4); roof.position.set(x, 2.52, z); parent.add(roof);
+  for (const dz of [-2.3, 2.3]){
+    const post = new THREE.Mesh(new THREE.CylinderGeometry(0.06, 0.06, 2.2, 6), MAT.pole);
+    post.position.set(x + 0.9, 1.45, z + dz); parent.add(post);
+  }
+  const bench = new THREE.Mesh(GEO.unitBox, MAT.roof);
+  bench.scale.set(0.45, 0.08, 3.8); bench.position.set(x + 0.7, 0.95, z); parent.add(bench);
+  const backrest = new THREE.Mesh(GEO.unitBox, MAT.roof);
+  backrest.scale.set(0.08, 0.5, 3.8); backrest.position.set(x + 0.42, 1.2, z); parent.add(backrest);
+  const sp = new THREE.Mesh(new THREE.CylinderGeometry(0.05, 0.05, 2.6, 6), MAT.metal);
+  sp.position.set(x + 0.3, 1.5, z - 3.1); parent.add(sp);
+  const plate = new THREE.Mesh(GEO.unitBox, MAT.sign);
+  plate.scale.set(0.34, 0.62, 0.9); plate.position.set(x + 0.3, 2.6, z - 3.1); parent.add(plate);
+  const plate2 = new THREE.Mesh(new THREE.PlaneGeometry(0.84, 0.56), new THREE.MeshBasicMaterial({ color: 0xffffff }));
+  plate2.rotation.y = Math.PI / 2; plate2.position.set(x + 0.125, 2.6, z - 3.1); parent.add(plate2);
+}
+
+function buildCell(ix, iz){
+  const X0 = ix * CELL, X1 = X0 + CELL, Z0 = iz * CELL, Z1 = Z0 + CELL;
+  const g = new THREE.Group();
+  g.userData = { cx: (X0 + X1) / 2, cz: (Z0 + Z1) / 2, boxes: [] };
+
+  const roadB = quadBuilder(), walkB = quadBuilder(), dashB = quadBuilder(), edgeB = quadBuilder();
+  const cxL = ix * GRID, cxR = (ix + 1) * GRID;
+  const czB = iz * GRID, czT = (iz + 1) * GRID;
+  const vHoles = [[cxL - RW, cxL + RW], [cxR - RW, cxR + RW]];
+  const hHoles = [[czB - RW, czB + RW], [czT - RW, czT + RW]];
+
+  for (const cx of [cxL, cxR]){
+    const x0 = Math.max(cx - RW, X0), x1 = Math.min(cx + RW, X1);
+    if (x1 - x0 < 0.05) continue;
+    const segs = segSub(Z0, Z1, hHoles);
+    for (const [a, b] of segs){
+      roadB.rect(x0, x1, a, b, 4);
+      dashLine(dashB, cx - 2.33, a, b, true);
+      dashLine(dashB, cx + 2.33, a, b, true);
+      edgeB.rect(cx - 6.62, cx - 6.44, a, b, 1);
+      edgeB.rect(cx + 6.44, cx + 6.62, a, b, 1);
+    }
+  }
+  for (const cz of [czB, czT]){
+    const z0 = Math.max(cz - RW, Z0), z1 = Math.min(cz + RW, Z1);
+    if (z1 - z0 < 0.05) continue;
+    const segs = segSub(X0, X1, vHoles);
+    for (const [a, b] of segs){
+      roadB.rect(a, b, z0, z1, 4);
+      dashLine(dashB, cz - 2.33, a, b, false);
+      dashLine(dashB, cz + 2.33, a, b, false);
+      edgeB.rect(a, b, cz - 6.62, cz - 6.44, 1);
+      edgeB.rect(a, b, cz + 6.44, cz + 6.62, 1);
+    }
+  }
+  for (const cx of [cxL, cxR]){
+    for (const cz of [czB, czT]){
+      const x0 = Math.max(cx - RW, X0), x1 = Math.min(cx + RW, X1);
+      const z0 = Math.max(cz - RW, Z0), z1 = Math.min(cz + RW, Z1);
+      if (x1 - x0 > 0.05 && z1 - z0 > 0.05) roadB.rect(x0, x1, z0, z1, 4);
+    }
+  }
+
+  /* 人行道：先纵向，再横向（横向避开纵向整条） */
+  for (const cx of [cxL, cxR]){
+    const xL = Math.max(cx - RW - WALK_W, X0), xRa = Math.min(cx - RW, X1);
+    const xR0 = Math.max(cx + RW, X0), xR1 = Math.min(cx + RW + WALK_W, X1);
+    for (const [a, b] of segSub(Z0, Z1, hHoles)){
+      if (xRa - xL > 0.05) walkB.rect(xL, xRa, a, b, 3);
+      if (xR1 - xR0 > 0.05) walkB.rect(xR0, xR1, a, b, 3);
+    }
+  }
+  const vWalkHoles = [[cxL - RW - WALK_W, cxL + RW + WALK_W], [cxR - RW - WALK_W, cxR + RW + WALK_W]];
+  for (const cz of [czB, czT]){
+    const zB0 = Math.max(cz - RW - WALK_W, Z0), zB1 = Math.min(cz - RW, Z1);
+    const zT0 = Math.max(cz + RW, Z0), zT1 = Math.min(cz + RW + WALK_W, Z1);
+    for (const [a, b] of segSub(X0, X1, vWalkHoles)){
+      if (zB1 - zB0 > 0.05) walkB.rect(a, b, zB0, zB1, 3);
+      if (zT1 - zT0 > 0.05) walkB.rect(a, b, zT0, zT1, 3);
+    }
+  }
+
+  const roadMesh = new THREE.Mesh(roadB.geo(), MAT.road);
+  roadMesh.position.y = 0.02;
+  const walkMesh = new THREE.Mesh(walkB.geo(), MAT.walk);
+  walkMesh.position.y = 0.14;
+  const dashMesh = new THREE.Mesh(dashB.geo(), MAT.lineWhite);
+  dashMesh.position.y = 0.046;
+  const edgeMesh = new THREE.Mesh(edgeB.geo(), MAT.lineWhite);
+  edgeMesh.position.y = 0.048;
+  g.add(roadMesh, walkMesh, dashMesh, edgeMesh);
+
+  /* 楼群 */
+  const rnd = mulberry32(((ix + 500) * 73856093) ^ ((iz + 500) * 19349663));
+  const fx0 = X0 + RW + WALK_W + 3, fx1 = X1 - RW - WALK_W - 3;
+  const fz0 = Z0 + RW + WALK_W + 3, fz1 = Z1 - RW - WALK_W - 3;
+  for (let r = 0; r < 2; r++){
+    for (let c = 0; c < 2; c++){
+      if (rnd() < 0.10) continue;
+      const cw = (fx1 - fx0) / 2, ch = (fz1 - fz0) / 2;
+      const w = Math.min(cw - 8, 30 + rnd() * 46);
+      const d = Math.min(ch - 8, 28 + rnd() * 46);
+      const h = 15 + rnd() * 36;
+      const bx = fx0 + c * cw + cw / 2 + (rnd() - 0.5) * (cw - w - 6);
+      const bz = fz0 + r * ch + ch / 2 + (rnd() - 0.5) * (ch - d - 6);
+      const b = new THREE.Mesh(GEO.unitBox, MAT.building[Math.floor(rnd() * MAT.building.length)]);
+      b.scale.set(w, h, d); b.position.set(bx, h / 2 + 1.4, bz); g.add(b);
+      const shop = new THREE.Mesh(GEO.unitBox, MAT.shop[Math.floor(rnd() * MAT.shop.length)]);
+      shop.scale.set(w * 0.995, 1.7, d * 0.995); shop.position.set(bx, 0.85, bz); g.add(shop);
+      const par = new THREE.Mesh(GEO.unitBox, MAT.roof);
+      par.scale.set(w * 1.03, 0.9, d * 1.03); par.position.set(bx, h + 1.4, bz); g.add(par);
+      g.userData.boxes.push({ x0: bx - w / 2, x1: bx + w / 2, z0: bz - d / 2, z1: bz + d / 2 });
+    }
+  }
+
+  /* 行道树 */
+  const treePos = [];
+  for (let k = 0; k < 3; k++){
+    const tz = Z0 + 22 + k * 58 + rnd() * 12;
+    const tx = X0 + 22 + k * 58 + rnd() * 12;
+    treePos.push([X0 + RW + 1.5, tz], [X1 - RW - 1.5, tz], [tx, Z0 + RW + 1.5], [tx, Z1 - RW - 1.5]);
+  }
+  const nT = treePos.length;
+  const trunkI = new THREE.InstancedMesh(GEO.trunk, MAT.trunk, nT);
+  const leafI = new THREE.InstancedMesh(GEO.leaf, MAT.leaf, nT * 2);
+  trunkI.frustumCulled = false; leafI.frustumCulled = false;
+  const mm = new THREE.Matrix4(), qq = new THREE.Quaternion(), pp = new THREE.Vector3(), ss = new THREE.Vector3();
+  const upV = new THREE.Vector3(0, 1, 0);
+  let li = 0;
+  for (let i = 0; i < nT; i++){
+    const k = 0.85 + rnd() * 0.4;
+    qq.setFromAxisAngle(upV, rnd() * 6.28);
+    pp.set(treePos[i][0], 1.3 * k, treePos[i][1]); ss.set(k, k, k);
+    mm.compose(pp, qq, ss); trunkI.setMatrixAt(i, mm);
+    pp.set(treePos[i][0], 2.9 * k, treePos[i][1]); ss.set(1.45 * k, 1.3 * k, 1.45 * k);
+    mm.compose(pp, qq, ss); leafI.setMatrixAt(li++, mm);
+    pp.set(treePos[i][0] + (rnd() - 0.5) * 0.6, 3.9 * k, treePos[i][1] + (rnd() - 0.5) * 0.6);
+    ss.set(1.0 * k, 0.95 * k, 1.0 * k);
+    mm.compose(pp, qq, ss); leafI.setMatrixAt(li++, mm);
+  }
+  for (const [tvx, tvz] of treePos){
+    g.userData.boxes.push({ x0: tvx - 0.5, x1: tvx + 0.5, z0: tvz - 0.5, z1: tvz + 0.5 });
+  }
+  trunkI.instanceMatrix.needsUpdate = true;
+  leafI.instanceMatrix.needsUpdate = true;
+  g.add(trunkI, leafI);
+
+  /* 路灯 */
+  const poleItems = [], glowItems = [];
+  for (const [lx, lz] of [[X0 + RW + 1.3, Z0 + 55], [X0 + RW + 1.3, Z1 - 55],
+                          [X1 - RW - 1.3, Z0 + 55], [X1 - RW - 1.3, Z1 - 55],
+                          [X0 + 55, Z0 + RW + 1.3], [X1 - 55, Z0 + RW + 1.3],
+                          [X0 + 55, Z1 - RW - 1.3], [X1 - 55, Z1 - RW - 1.3]]){
+    poleItems.push({ x: lx, y: 3.3, z: lz, sx: 0.20, sy: 6.6, sz: 0.20 });
+    poleItems.push({ x: lx, y: 0.24, z: lz, sx: 0.42, sy: 0.5, sz: 0.42 });
+    poleItems.push({ x: lx, y: 6.72, z: lz, sx: 0.62, sy: 0.10, sz: 0.62 });
+    glowItems.push({ x: lx, y: 6.54, z: lz, sx: 0.5, sy: 0.28, sz: 0.5 });
+    g.userData.boxes.push({ x0: lx - 0.34, x1: lx + 0.34, z0: lz - 0.34, z1: lz + 0.34 });
+  }
+  g.add(mergeBoxes(poleItems, MAT.pole), mergeBoxes(glowItems, MAT.lampGlow));
+
+  return g;
+}
+
+const cells = new Map();
+function updateChunks(){
+  const cx = Math.floor(bus.position.x / CELL), cz = Math.floor(bus.position.z / CELL);
+  const keep = [];
+  for (let i = cx - 1; i <= cx + 2; i++){
+    for (let j = cz - 1; j <= cz + 2; j++){
+      const key = i + ',' + j;
+      keep.push(key);
+      if (!cells.has(key)){
+        const g = buildCell(i, j);
+        scene.add(g);
+        cells.set(key, g);
+      }
+    }
+  }
+  for (const [key, g] of cells){
+    if (keep.indexOf(key) < 0){ scene.remove(g); cells.delete(key); }
+  }
+}
