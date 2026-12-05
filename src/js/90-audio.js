@@ -97,33 +97,34 @@ const AUDIO = (function(){
     o.start(t); o.stop(t + dur + 0.06);
   }
 
-  /* 拧钥匙：两下偏厚重的金属“咔哒”（启动与熄火共用，约 0.6 秒） */
+  /* 拧钥匙：两下清脆带金属共鸣的“咔哒”（启动与熄火共用，约 0.55 秒） */
   function keyTurn(){
     if (!ready || muted) return;
-    /* 一下“咔”：低频金属摩擦 + 中频转轴，尾巴拉长，不再尖细 */
-    const click = (delay, gain, bodyF, hissF) => setTimeout(() => {
+    const click = (delay, gain, bodyF, tickF, hissF) => setTimeout(() => {
       if (!ready || muted) return;
       const t = ctx.currentTime;
 
-      // 金属摩擦体：噪声过带通（中心偏低，不再刺耳）
+      // 金属摩擦：带通偏中高频，尾巴留一点但不过分拉长（清亮不闷）
       const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
       const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
-      bp.frequency.value = hissF; bp.Q.value = 0.9;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 2400;
+      bp.frequency.value = hissF; bp.Q.value = 1.15;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
+      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6800;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(gain, t + 0.02);          // 起音放缓，不扎耳朵
-      g.gain.exponentialRampToValueAtTime(gain * 0.35, t + 0.13);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.30);
-      src.connect(bp); bp.connect(lp); lp.connect(g); g.connect(master);
-      src.start(t); src.stop(t + 0.34);
+      g.gain.linearRampToValueAtTime(gain, t + 0.008);
+      g.gain.exponentialRampToValueAtTime(gain * 0.30, t + 0.10);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
+      src.connect(bp); bp.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
+      src.start(t); src.stop(t + 0.27);
 
-      // 锁芯转轴的实体闷响：两段低频，尾音带一点下滑
-      tone(bodyF, 0.17, gain * 0.75, 'triangle');
-      tone(bodyF * 0.72, 0.22, gain * 0.35, 'sine');
+      // 锁芯“嗒”：一个清脆的中高频齿音 + 轻微低频托底（低频压很轻，避免发闷）
+      tone(tickF, 0.055, gain * 0.95, 'triangle');
+      tone(tickF * 1.9, 0.035, gain * 0.42, 'square');
+      tone(bodyF, 0.11, gain * 0.26, 'triangle');
     }, delay);
-    click(0,    0.115, 205, 760);    // 第一下：钥匙转到位
-    click(190,  0.075, 150, 520);    // 第二下：锁芯回弹，略晚、略沉
+    click(0,   0.125, 300, 620, 1900);   // 第一下：钥匙转到位
+    click(170, 0.085, 235, 480, 1350);   // 第二下：锁芯回弹，略晚、略低
   }
 
   return {
