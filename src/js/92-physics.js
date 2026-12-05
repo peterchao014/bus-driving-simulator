@@ -74,7 +74,7 @@ function updatePhysics(dt){
   state.temp += (targetTemp - state.temp) * Math.min(1, dt * 0.022);
 
   const targetDoor = state.doorOpen ? 1 : 0;
-  const doorSpd = dt / 3.0;
+  const doorSpd = dt / 2.0;   // 开关门全程 2 秒（原 3 秒，整体减 1 秒）
   state.doorAmt += clamp(targetDoor - state.doorAmt, -doorSpd, doorSpd);
 
   if (state.wiper) state.wiperPhase += dt * 5.4;
