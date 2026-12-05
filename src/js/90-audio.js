@@ -95,18 +95,18 @@ const AUDIO = (function(){
   return {
     init,
     engine,
-    /* 音效时长与车门动画（3 秒）对齐，音量整体下调 20% */
+    /* 音效时长与车门动画（3 秒）对齐，音量已两次下调：共降至原 40% */
     door(open){
       const DOOR_T = 3.0;
       if (open){
         // 开门：气动阀放气，3 秒长的“呲——”
-        airHiss(DOOR_T * 0.96, 0.272, 2900, 700, 0.45);
-        setTimeout(() => airHiss(DOOR_T * 0.86, 0.128, 1500, 560, 0.7), 300);  // 叠一层余气
-        setTimeout(() => tone(126, 0.14, 0.096, 'triangle'), (DOOR_T - 0.18) * 1000);
+        airHiss(DOOR_T * 0.96, 0.136, 2900, 700, 0.45);
+        setTimeout(() => airHiss(DOOR_T * 0.86, 0.064, 1500, 560, 0.7), 300);  // 叠一层余气
+        setTimeout(() => tone(126, 0.14, 0.048, 'triangle'), (DOOR_T - 0.18) * 1000);
       } else {
         // 关门：3 秒放气，收尾带到位的闷响
-        airHiss(DOOR_T * 0.96, 0.192, 2400, 760, 0.5);
-        setTimeout(() => tone(104, 0.10, 0.144, 'triangle'), (DOOR_T - 0.2) * 1000);
+        airHiss(DOOR_T * 0.96, 0.096, 2400, 760, 0.5);
+        setTimeout(() => tone(104, 0.10, 0.072, 'triangle'), (DOOR_T - 0.2) * 1000);
       }
     },
     bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
