@@ -26,8 +26,9 @@ src/
     95-cluster.js     仪表盘绘制（速度 / 油量 / 水温）
     96-layout.js      横屏适配、界面 180° 翻转、尺寸计算
     97-main.js        HUD 刷新、主循环、全局事件屏蔽
+vendor/three.module.js  three.js 0.160.0 本地副本（构建时内嵌）
 build.py              把 src/ 合成单文件产物
-公交驾驶模拟器.html   构建产物（发布用，勿手改）
+公交驾驶模拟器.html   构建产物（勿手改）：单文件、内嵌 three.js、断网可运行
 ```
 
 ## 开发约定
@@ -42,7 +43,7 @@ build.py              把 src/ 合成单文件产物
 python3 build.py          # 生成 ./公交驾驶模拟器.html
 ```
 
-产物可直接用浏览器打开，也可用 `lark-cli apps +deploy` 发布。
+产物是**完全自包含**的单文件（three.js 以 base64 内嵌，约 1.7MB）：双击用浏览器打开即可玩，不需要联网、不需要起服务器。也可用 `lark-cli apps +deploy` 直接发布。
 
 ## 操作
 

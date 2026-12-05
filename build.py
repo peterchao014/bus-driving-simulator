@@ -4,11 +4,13 @@
 用法： python3 build.py
 产物： ./公交驾驶模拟器.html（单文件、无本地依赖，可直接上传/发布）
 """
+import base64
 import pathlib
 
 ROOT = pathlib.Path(__file__).resolve().parent
 SRC = ROOT / "src"
 OUT = ROOT / "公交驾驶模拟器.html"
+VENDOR_THREE = ROOT / "vendor" / "three.module.js"
 
 # 源文件顺序即拼接顺序，必须保持依赖自底向上（被依赖的模块在前）
 MODULES = [
@@ -41,7 +43,13 @@ def build() -> pathlib.Path:
         parts.append(body)
     js = "\n\n".join(parts)
 
+    # three.js 以 base64 内嵌 → 产物完全离线可用（约 1.7MB）
+    if VENDOR_THREE.exists():
+        b64 = base64.b64encode(VENDOR_THREE.read_bytes()).decode("ascii")
+        js = js.replace("__THREE_B64__", b64)
+
     assert "{{STYLE}}" in shell and "{{SCRIPT}}" in shell, "index.html 缺少占位符"
+    assert "__THREE_B64__" not in js, "three.js 内嵌失败"
     out = shell.replace("{{STYLE}}", css).replace("{{SCRIPT}}", js)
     OUT.write_text(out, encoding="utf-8")
     return OUT
