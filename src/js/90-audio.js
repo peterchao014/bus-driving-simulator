@@ -97,6 +97,26 @@ const AUDIO = (function(){
     o.start(t); o.stop(t + dur + 0.06);
   }
 
+  /* 拧钥匙：两下金属“咔哒”（启动与熄火共用） */
+  function keyTurn(){
+    if (!ready || muted) return;
+    const click = (delay, gain, freq) => setTimeout(() => {
+      if (!ready || muted) return;
+      const t = ctx.currentTime;
+      const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 3200;
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0.0001, t);
+      g.gain.linearRampToValueAtTime(gain, t + 0.004);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.055);
+      src.connect(hp); hp.connect(g); g.connect(master);
+      src.start(t); src.stop(t + 0.08);
+      tone(freq, 0.05, gain * 0.55, 'triangle');   // 锁芯转动的低频“嗒”
+    }, delay);
+    click(0, 0.13, 265);    // 第一下：钥匙转到位
+    click(75, 0.09, 185);    // 第二下：锁芯回弹
+  }
+
   return {
     init,
     engine,
@@ -130,21 +150,9 @@ const AUDIO = (function(){
         o.start(t); o.stop(t + dur + 0.05);
       }
     },
-    /* 启动引擎：三下起动机 + 着车后的爬升 */
-    engineStart(){
-      if (!ready || muted) return;
-      for (let i = 0; i < 3; i++){
-        setTimeout(() => { tone(58, 0.06, 0.10, 'square'); hiss(0.05, 0.06, 950); }, i * 145);
-      }
-      setTimeout(() => tone(72, 0.55, 0.07, 'sawtooth'), 470);
-    },
-    /* 熄火：拧钥匙的金属声 + 转速下坠 */
-    engineStop(){
-      if (!ready || muted) return;
-      hiss(0.07, 0.09, 2600);
-      setTimeout(() => tone(148, 0.18, 0.05, 'triangle'), 65);
-      setTimeout(() => tone(46, 0.55, 0.05, 'sawtooth'), 140);
-    },
+    /* 启动 / 熄火：都是拧钥匙的“咔哒”声 */
+    engineStart(){ keyTurn(); },
+    engineStop(){ keyTurn(); },
     bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
     chime(){ tone(1180, 0.11, 0.18); setTimeout(() => tone(1420, 0.15, 0.14), 135); },
     thud(){ tone(70, 0.22, 0.30, 'triangle'); hiss(0.20, 0.20, 320); },
