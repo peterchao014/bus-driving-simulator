@@ -5,9 +5,10 @@ const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB
 const NPC_COUNT = 26;                 // 公交与小轿车混流，总量
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
-const NPC_LANE_RIGHT = 4.47;      // 最右车道中心
-const NPC_LANE_MID = 0.0;         // 中间车道中心
-const NPC_LANE_OPP = 4.47;        // 逆向车道中心（同样取“自身右侧 4.47”，右向量随方向翻转）
+const NPC_LANE_RIGHT = 4.47;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
+const NPC_LANE_MID = 0.0;         // 中间车道：只作为避让/超车用
+const NPC_LANE_OPP = 4.47;        // 逆向车用同一条逻辑车道（物理上落在黄线另一侧）
+const NPC_GRASS = 9.6;            // 实在躲不开时的草地/人行道边缘
 
 const npcWheelGeo = (() => {
   const g = new THREE.CylinderGeometry(0.56, 0.56, 0.36, 10);
@@ -123,13 +124,9 @@ function npcSpawn(n){
     n.base = pr.base;
     const dist = 32 + Math.random() * 130;
     n.along = (pr.alongZ ? pz : px) + pr.sgn * dist;
-    /* 同向：跟玩家同车道或中间车道；对向：黄线那侧 */
-    const laneOff = sameDir
-      ? (Math.random() < 0.45 ? Math.abs(pr.laneNow || NPC_LANE_RIGHT) : NPC_LANE_MID)
-      : -Math.abs(pr.laneNow || 4.67);
-    n.laneTarget = laneOff;
-    n.laneNow = laneOff;
-    n.cruise = 0;   // 占位，下面按车型重算
+    /* 同向走正向那一车道，对向走黄线那侧的那一条（各自逻辑车道都是 4.47） */
+    n.laneTarget = NPC_LANE_RIGHT;
+    n.laneNow = NPC_LANE_RIGHT;
   } else {
     const alongZ = Math.random() < 0.5;
     const near = Math.round((alongZ ? px : pz) / GRID);
@@ -143,11 +140,8 @@ function npcSpawn(n){
     n.base = base;
     n.along = (alongZ ? pz : px) + (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 140);
 
-    const laneOff = sameDir
-      ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID)
-      : NPC_LANE_OPP;                                  // 逆向只走左侧一条
-    n.laneTarget = laneOff;
-    n.laneNow = laneOff;
+    n.laneTarget = NPC_LANE_RIGHT;                    // 每条路只占自己那一条车道
+    n.laneNow = NPC_LANE_RIGHT;
   }
 
   /* 车型：公交约三成，其余小轿车；尺寸与速度随车型变化 */
@@ -159,7 +153,8 @@ function npcSpawn(n){
   n.carMesh.visible = !isBus;
   n.cruise = isBus ? 9 + Math.random() * 4 : 13 + Math.random() * 7;   // 轿车跑得更快
   n.v = n.cruise;
-  n.stopT = 0; n.honkT = 0; n.honked = false;
+  n.homeLane = NPC_LANE_RIGHT; n.grassLane = NPC_GRASS;
+  n.revT = 0; n.cool = 0; n.clearT = 0; n.honkCool = 0; n.wasBlocking = false;
   n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
   npcApply(n);
   n.group.visible = true;
@@ -180,6 +175,25 @@ function initTraffic(){
   }
 }
 
+/* 判断某个车道在我们前方是否空着（用于选避让车道） */
+function laneClear(n, lane){
+  const dir = n.dz !== 0 ? n.dz : n.dx;
+  for (const o of npcs){
+    if (o === n) continue;
+    if (Math.abs(o.base - n.base) > 0.01) continue;
+    if ((o.dz !== 0 ? o.dz : o.dx) !== dir) continue;
+    if (Math.abs(o.laneNow - lane) > 2.3) continue;
+    const gap = (o.along - n.along) * dir;
+    if (gap > -8 && gap < 36) return false;
+  }
+  return true;
+}
+
+/* 这辆车是顺着道路方向，还是逆向的 */
+function npcIsForward(n){
+  return (n.dz !== 0 ? n.dz : n.dx) === routeDirFor(n.dz !== 0, n.base);
+}
+
 /* 同车道前方有车时跟随，避免互相穿过 */
 function npcFollowCap(n){
   const gap = n.halfL * 2 + 7;
@@ -196,39 +210,65 @@ function npcFollowCap(n){
   return cap;
 }
 
-/* 判断前方是否有玩家车挡住（用于停车 + 鸣笛） */
-function npcBlockedBy(n){
-  const rx = bus.position.x - n.wx, rz = bus.position.z - n.wz;
-  const ahead = rx * n.dx + rz * n.dz;                  // 沿行驶方向
-  const lat = Math.abs(rx * (-n.dz) + rz * n.dx);       // 横向
-  return ahead > -2 && ahead < (n.halfL * 2 + 15) && lat < 3.1;
-}
-
 function updateTraffic(dt){
+  const bx = bus.position.x, bz = bus.position.z;
   for (const n of npcs){
+    const dir = n.dz !== 0 ? n.dz : n.dx;
+
     /* 车道柔性过渡 */
     const dLane = n.laneTarget - n.laneNow;
-    if (Math.abs(dLane) > 0.02) n.laneNow += dLane * Math.min(1, dt * 4.5);
+    if (Math.abs(dLane) > 0.02) n.laneNow += dLane * Math.min(1, dt * 5.0);
     else n.laneNow = n.laneTarget;
 
-    /* 前方有车/玩家：停车 + 鸣笛 */
-    const blocked = npcBlockedBy(n);
-    if (blocked){
-      n.stopT += dt;
-      n.honkT += dt;
-      if (!n.honked){ if (n.honkT > 0.35){ AUDIO.honk(); n.honked = true; n.honkT = 0; } }
-      else if (n.honkT > 1.9){ AUDIO.honk(); n.honkT = 0; }
-    } else {
-      n.stopT = 0; n.honkT = 0; n.honked = false;
-    }
-    const targetV = blocked ? 0 : Math.min(n.cruise, npcFollowCap(n));
-    n.v += (targetV - n.v) * Math.min(1, dt * (blocked ? 4.5 : 1.6));
-    if (n.v < 0.05 && blocked) n.v = 0;
+    /* 与玩家的相对位置（在 NPC 自己的车身坐标里） */
+    const rx = bx - n.wx, rz = bz - n.wz;
+    const ahead = rx * n.dx + rz * n.dz;                  // 玩家在我前方多正面
+    const lat = Math.abs(rx * (-n.dz) + rz * n.dx);       // 横向偏离
 
-    n.along += n.v * dt;
+    const touch = ahead > -7 && ahead < n.halfL + 6 && lat < 3.1;   // 已经蹭上了
+    const blocking = ahead > 2 && ahead < 32 && lat < 2.9;          // 前方有我挡着
+
+    n.honkCool = Math.max(0, n.honkCool - dt);
+    n.cool = Math.max(0, n.cool - dt);
+
+    /* 蹭上玩家：倒车让路，并挪去草地 */
+    if (touch && n.revT <= 0 && n.cool <= 0){
+      n.revT = 1.5; n.cool = 7;
+      n.laneTarget = n.grassLane;
+      if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
+    }
+
+    let targetV;
+    if (n.revT > 0){
+      n.revT -= dt;
+      targetV = -3.6;
+      n.v += (targetV - n.v) * Math.min(1, dt * 6);
+      if (n.revT <= 0) n.revT = 0;
+    } else {
+      if (blocking){
+        n.clearT = 0;
+        /* 先往中间车道让；中间也堵着就拐到草地上去 */
+        if (n.laneTarget === n.homeLane || (n.laneTarget === NPC_LANE_MID && !laneClear(n, NPC_LANE_MID))){
+          n.laneTarget = (npcIsForward(n) && laneClear(n, NPC_LANE_MID)) ? NPC_LANE_MID : n.grassLane;
+        }
+        if (!n.wasBlocking && n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 6; }
+        targetV = n.cruise * 0.85;
+      } else {
+        n.clearT += dt;
+        /* 玩家就在旁边时不急着并回原车道，免得贴脸 */
+        const playerNear = Math.abs(ahead) < 14 && lat < 9.5;
+        if (n.clearT > 2.5 && !playerNear) n.laneTarget = n.homeLane;
+        targetV = Math.min(n.cruise, npcFollowCap(n));
+      }
+      n.wasBlocking = blocking;
+      n.v += (targetV - n.v) * Math.min(1, dt * 2.2);
+      if (n.v < 0) n.v = 0;
+    }
+
+    n.along += n.v * dt * dir;     // along 沿道路坐标恒随行进方向增长/减小
 
     /* 到达路口：随机直行 / 右转 / 左转 */
-    const dirSign = n.dz !== 0 ? n.dz : n.dx;
+    const dirSign = dir;
     const hitCross = dirSign > 0 ? (n.along >= n.nextCross) : (n.along <= n.nextCross);
     if (hitCross){
       n.along = n.nextCross;
@@ -244,11 +284,8 @@ function updateTraffic(dt){
         n.dx = ndx; n.dz = ndz;
         if (n.dz !== 0){ n.base = wx; n.along = wz; }
         else { n.base = wz; n.along = wx; }
-        const roadSgn = routeDirFor(n.dz !== 0, n.base);
-        const sameDir = (n.dz !== 0 ? n.dz : n.dx) === roadSgn;
-        n.laneTarget = sameDir
-          ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID)
-          : NPC_LANE_OPP;
+        n.laneTarget = n.homeLane; n.clearT = 0; n.revT = 0;
+        npcApply(n);
       }
       n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
     }
@@ -256,7 +293,7 @@ function updateTraffic(dt){
     npcApply(n);
 
     /* 离玩家太远 → 重新投放 */
-    const dxp = n.wx - bus.position.x, dzp = n.wz - bus.position.z;
+    const dxp = n.wx - bx, dzp = n.wz - bz;
     if (dxp * dxp + dzp * dzp > 300 * 300) npcSpawn(n);
     n.group.visible = (dxp * dxp + dzp * dzp) < 300 * 300;
   }
