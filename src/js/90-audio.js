@@ -97,34 +97,32 @@ const AUDIO = (function(){
     o.start(t); o.stop(t + dur + 0.06);
   }
 
-  /* 拧钥匙：两下清脆带金属共鸣的“咔哒”（启动与熄火共用，约 0.55 秒） */
+  /* 拧钥匙：纯粹的机械“咔——哒”，两下干噪瞬态，不带任何音调 */
   function keyTurn(){
     if (!ready || muted) return;
-    const click = (delay, gain, bodyF, tickF, hissF) => setTimeout(() => {
-      if (!ready || muted) return;
-      const t = ctx.currentTime;
-
-      // 金属摩擦：带通偏中高频，尾巴留一点但不过分拉长（清亮不闷）
-      const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    /* 一下脆响：极短噪声脉冲，几乎不拖尾 */
+    const burst = (t, dur, f0, q, gain) => {
+      const src = ctx.createBufferSource();
+      src.buffer = noiseBuf; src.loop = true;
       const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
-      bp.frequency.value = hissF; bp.Q.value = 1.15;
-      const hp = ctx.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 700;
-      const lp = ctx.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 6800;
+      bp.frequency.value = f0; bp.Q.value = q;
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
-      g.gain.linearRampToValueAtTime(gain, t + 0.008);
-      g.gain.exponentialRampToValueAtTime(gain * 0.30, t + 0.10);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.24);
-      src.connect(bp); bp.connect(hp); hp.connect(lp); lp.connect(g); g.connect(master);
-      src.start(t); src.stop(t + 0.27);
+      g.gain.linearRampToValueAtTime(gain, t + 0.0012);       // 近乎瞬时起音
+      g.gain.exponentialRampToValueAtTime(0.0001, t + dur);   // 干、短，不嗡
+      src.connect(bp); bp.connect(g); g.connect(master);
+      src.start(t, Math.random() * 1.3); src.stop(t + dur + 0.015);
+    };
+    const t0 = ctx.currentTime;
 
-      // 锁芯“嗒”：一个清脆的中高频齿音 + 轻微低频托底（低频压很轻，避免发闷）
-      tone(tickF, 0.055, gain * 0.95, 'triangle');
-      tone(tickF * 1.9, 0.035, gain * 0.42, 'square');
-      tone(bodyF, 0.11, gain * 0.26, 'triangle');
-    }, delay);
-    click(0,   0.125, 300, 620, 1900);   // 第一下：钥匙转到位
-    click(170, 0.085, 235, 480, 1350);   // 第二下：锁芯回弹，略晚、略低
+    /* 第一声“咔”：锁舌弹开的硬碰，高频为主 */
+    burst(t0,         0.040, 3900, 1.5, 0.17);
+    burst(t0 + 0.002, 0.026, 1500, 1.0, 0.09);
+
+    /* 第二声“哒”：钥匙转到底的锁芯回位，略低、略重 */
+    const t1 = t0 + 0.115;
+    burst(t1,         0.048, 2600, 1.4, 0.15);
+    burst(t1 + 0.002, 0.032,  980, 1.0, 0.075);
   }
 
   return {
