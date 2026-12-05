@@ -63,6 +63,24 @@ const AUDIO = (function(){
     src.start(t); src.stop(t + dur + 0.06);
   }
 
+  /* 长气流声：气动门放气的“呲——”，频率由高向低扫，衰减平缓 */
+  function airHiss(dur, gain, f0, f1, q){
+    if (!ready || muted) return;
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const flt = ctx.createBiquadFilter(); flt.type = 'bandpass';
+    flt.Q.value = q || 0.55;
+    const g = ctx.createGain(); const t = ctx.currentTime;
+    flt.frequency.setValueAtTime(f0, t);
+    flt.frequency.exponentialRampToValueAtTime(f1, t + dur * 0.9);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gain, t + 0.06);        // 阀门一开就是一声脆响
+    g.gain.setValueAtTime(gain, t + 0.14);
+    g.gain.exponentialRampToValueAtTime(gain * 0.45, t + dur * 0.55);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    src.connect(flt); flt.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.06);
+  }
+
   function tone(freq, dur, gain, type){
     if (!ready || muted) return;
     const o = ctx.createOscillator(); o.type = type || 'sine'; o.frequency.value = freq;
@@ -78,8 +96,16 @@ const AUDIO = (function(){
     init,
     engine,
     door(open){
-      hiss(open ? 0.55 : 0.42, 0.28, 1500);
-      setTimeout(() => tone(open ? 132 : 108, 0.10, 0.20, 'triangle'), open ? 470 : 330);
+      if (open){
+        // 开门：气动阀放气，一声长长的“呲——”
+        airHiss(1.35, 0.34, 2900, 760, 0.45);
+        setTimeout(() => airHiss(0.75, 0.16, 1500, 620, 0.7), 260);   // 叠一层余气，尾巴更长
+        setTimeout(() => tone(126, 0.14, 0.12, 'triangle'), 1140);      // 门到位的一声轻响
+      } else {
+        // 关门：短促放气 + 到位闷响
+        airHiss(0.6, 0.24, 2200, 800, 0.5);
+        setTimeout(() => tone(104, 0.10, 0.18, 'triangle'), 480);
+      }
     },
     bell(){ tone(988, 0.16, 0.32); setTimeout(() => tone(740, 0.32, 0.28), 175); },
     chime(){ tone(1180, 0.11, 0.18); setTimeout(() => tone(1420, 0.15, 0.14), 135); },
