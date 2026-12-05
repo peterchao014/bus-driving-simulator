@@ -2,13 +2,12 @@
    6.5 NPC 公交（右侧两车道同向 + 左侧一车道逆向）
    ============================================================ */
 const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB）
-const NPC_COUNT = 26;                 // 公交与小轿车混流，总量
+const NPC_COUNT = 17;   // 约为上一版 2/3，避免路上一片车                 // 公交与小轿车混流，总量
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
 const NPC_LANE_RIGHT = 4.47;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
 const NPC_LANE_MID = 0.0;         // 中间车道：只作为避让/超车用
 const NPC_LANE_OPP = 4.47;        // 逆向车用同一条逻辑车道（物理上落在黄线另一侧）
-const NPC_GRASS = 9.6;            // 实在躲不开时的草地/人行道边缘
 
 const npcWheelGeo = (() => {
   const g = new THREE.CylinderGeometry(0.56, 0.56, 0.36, 10);
@@ -153,7 +152,7 @@ function npcSpawn(n){
   n.carMesh.visible = !isBus;
   n.cruise = isBus ? 9 + Math.random() * 4 : 13 + Math.random() * 7;   // 轿车跑得更快
   n.v = n.cruise;
-  n.homeLane = NPC_LANE_RIGHT; n.grassLane = NPC_GRASS;
+  n.homeLane = NPC_LANE_RIGHT;
   n.revT = 0; n.cool = 0; n.clearT = 0; n.honkCool = 0; n.wasBlocking = false;
   n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
   npcApply(n);
@@ -234,7 +233,7 @@ function updateTraffic(dt){
     /* 蹭上玩家：倒车让路，并挪去草地 */
     if (touch && n.revT <= 0 && n.cool <= 0){
       n.revT = 1.5; n.cool = 7;
-      n.laneTarget = n.grassLane;
+      n.laneTarget = laneClear(n, NPC_LANE_MID) ? NPC_LANE_MID : n.homeLane;
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
     }
 
@@ -247,12 +246,11 @@ function updateTraffic(dt){
     } else {
       if (blocking){
         n.clearT = 0;
-        /* 先往中间车道让；中间也堵着就拐到草地上去 */
-        if (n.laneTarget === n.homeLane || (n.laneTarget === NPC_LANE_MID && !laneClear(n, NPC_LANE_MID))){
-          n.laneTarget = (npcIsForward(n) && laneClear(n, NPC_LANE_MID)) ? NPC_LANE_MID : n.grassLane;
-        }
+        /* 只有顺向车可以借中间车道绕过去；借道不成（中间也堵）就原地排队等 */
+        const passable = npcIsForward(n) && laneClear(n, NPC_LANE_MID);
+        if (passable && n.laneTarget === n.homeLane) n.laneTarget = NPC_LANE_MID;
         if (!n.wasBlocking && n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 6; }
-        targetV = n.cruise * 0.85;
+        targetV = passable ? n.cruise * 0.85 : 0;
       } else {
         n.clearT += dt;
         /* 玩家就在旁边时不急着并回原车道，免得贴脸 */
