@@ -2,8 +2,9 @@
    6.5 NPC 公交（右侧两车道同向 + 左侧一车道逆向）
    ============================================================ */
 const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB）
-const NPC_COUNT = 6;
-const NPC_LEN = 11.2, NPC_HALF_L = 5.6, NPC_HALF_W = 1.55;
+const NPC_COUNT = 18;                 // 公交与小轿车混流，总量
+const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
+const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
 const NPC_LANE_RIGHT = 4.47;      // 最右车道中心
 const NPC_LANE_MID = 0.0;         // 中间车道中心
 const NPC_LANE_OPP = 4.47;        // 逆向车道中心（同样取“自身右侧 4.47”，右向量随方向翻转）
@@ -15,11 +16,13 @@ const npcWheelGeo = (() => {
 })();
 const npcWheelMat = lam({ color: 0x23282e });
 const NPC_COLORS = [0x2f6fb8, 0xc4513f, 0x3f8a5c, 0xe0b13a, 0x6f5cc0, 0x2b8f9c];
+const CAR_COLORS = [0xd8dde3, 0x2b2f36, 0xb03a2e, 0x1f4e8c, 0xe8e8ea, 0x8b939c,
+                    0x3f6f4a, 0x9b6b34, 0x5a6470, 0xc9c2b4];
 
 function makeNpcBus(ci){
   const g = new THREE.Group();
   const body = new THREE.Mesh(GEO.unitBox, lam({ color: NPC_COLORS[ci % NPC_COLORS.length] }));
-  body.scale.set(3.0, 2.45, NPC_LEN); body.position.y = 1.72; g.add(body);
+  body.scale.set(3.0, 2.45, NPC_BUS_L); body.position.y = 1.72; g.add(body);
 
   const win = new THREE.Mesh(GEO.unitBox, MAT.glassDark);
   win.scale.set(3.02, 0.95, 9.4); win.position.y = 2.62; g.add(win);
@@ -42,6 +45,42 @@ function makeNpcBus(ci){
   head.scale.set(2.4, 0.16, 0.1); head.position.set(0, 1.0, -5.6); g.add(head);
   return g;
 }
+
+/* 小轿车：低车身 + 玻璃舱 + 四轮 + 前后灯 */
+function makeNpcCar(ci){
+  const g = new THREE.Group();
+  const bodyMat = lam({ color: CAR_COLORS[ci % CAR_COLORS.length] });
+  const a = new THREE.Mesh(GEO.unitBox, bodyMat);
+  a.scale.set(1.85, 0.64, 4.5); a.position.y = 0.64; g.add(a);
+
+  const hood = new THREE.Mesh(GEO.unitBox, bodyMat);
+  hood.scale.set(1.78, 0.20, 4.4); hood.position.y = 0.98; g.add(hood);
+
+  const cabin = new THREE.Mesh(GEO.unitBox, MAT.glassDark);
+  cabin.scale.set(1.72, 0.52, 2.32); cabin.position.set(0, 1.30, 0.22); g.add(cabin);
+
+  const roof = new THREE.Mesh(GEO.unitBox, bodyMat);
+  roof.scale.set(1.74, 0.09, 2.05); roof.position.set(0, 1.58, 0.22); g.add(roof);
+
+  for (const wx of [-0.86, 0.86]){
+    for (const wz of [-1.52, 1.52]){
+      const w = new THREE.Mesh(npcCarWheelGeo, npcWheelMat);
+      w.position.set(wx, 0.34, wz); g.add(w);
+    }
+  }
+  const tail = new THREE.Mesh(GEO.unitBox, new THREE.MeshBasicMaterial({ color: 0xff4433 }));
+  tail.scale.set(1.5, 0.14, 0.08); tail.position.set(0, 0.82, 2.26); g.add(tail);
+  const head = new THREE.Mesh(GEO.unitBox, new THREE.MeshBasicMaterial({ color: 0xfff4d0 }));
+  head.scale.set(1.5, 0.14, 0.08); head.position.set(0, 0.82, -2.26); g.add(head);
+  return g;
+}
+
+const npcCarWheelGeo = (() => {
+  const g = new THREE.CylinderGeometry(0.34, 0.34, 0.26, 9);
+  g.rotateZ(Math.PI / 2);
+  return g;
+})();
+const npcCarWheelMat = lam({ color: 0x1b1f24 });
 
 const npcs = [];
 
@@ -77,8 +116,16 @@ function npcSpawn(n){
   if (sameDir) laneOff = Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID;
   n.laneTarget = laneOff;
   n.laneNow = laneOff;
-  n.v = 9 + Math.random() * 5;
-  n.cruise = 9 + Math.random() * 5;
+
+  /* 车型：公交约三成，其余小轿车；尺寸与速度随车型变化 */
+  n.type = Math.random() < 0.38 ? 'bus' : 'car';
+  const isBus = n.type === 'bus';
+  n.halfL = isBus ? NPC_BUS_HALF_L : NPC_CAR_HALF_L;
+  n.halfW = isBus ? NPC_BUS_HALF_W : NPC_CAR_HALF_W;
+  n.busMesh.visible = isBus;
+  n.carMesh.visible = !isBus;
+  n.cruise = isBus ? 9 + Math.random() * 4 : 13 + Math.random() * 7;   // 轿车跑得更快
+  n.v = n.cruise;
   n.stopT = 0; n.honkT = 0; n.honked = false;
   n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
   npcApply(n);
@@ -87,13 +134,33 @@ function npcSpawn(n){
 
 function initTraffic(){
   for (let i = 0; i < NPC_COUNT; i++){
-    const g = makeNpcBus(i);
-    scene.add(g);
-    const n = { group: g, dx: 0, dz: -1, base: 0, along: 0, laneNow: 4.47, laneTarget: 4.47,
+    const holder = new THREE.Group();
+    const busMesh = makeNpcBus(i);
+    const carMesh = makeNpcCar(i);
+    holder.add(busMesh); holder.add(carMesh);
+    scene.add(holder);
+    const n = { group: holder, busMesh, carMesh, type: 'bus', halfL: NPC_BUS_HALF_L, halfW: NPC_BUS_HALF_W,
+                dx: 0, dz: -1, base: 0, along: 0, laneNow: 4.47, laneTarget: 4.47,
                 wx: 0, wz: 0, v: 10, cruise: 10, stopT: 0, honkT: 0, honked: false, nextCross: 0 };
     npcs.push(n);
     npcSpawn(n);
   }
+}
+
+/* 同车道前方有车时跟随，避免互相穿过 */
+function npcFollowCap(n){
+  const gap = n.halfL * 2 + 7;
+  let cap = Infinity;
+  for (const o of npcs){
+    if (o === n) continue;
+    const rx = o.wx - n.wx, rz = o.wz - n.wz;
+    const ahead = rx * n.dx + rz * n.dz;
+    const lat = Math.abs(rx * (-n.dz) + rz * n.dx);
+    if (ahead > 0 && ahead < gap && lat < (n.halfW + o.halfW + 0.4)){
+      cap = Math.min(cap, Math.max(0, o.v * 0.92));
+    }
+  }
+  return cap;
 }
 
 /* 判断前方是否有玩家车挡住（用于停车 + 鸣笛） */
@@ -101,7 +168,7 @@ function npcBlockedBy(n){
   const rx = bus.position.x - n.wx, rz = bus.position.z - n.wz;
   const ahead = rx * n.dx + rz * n.dz;                  // 沿行驶方向
   const lat = Math.abs(rx * (-n.dz) + rz * n.dx);       // 横向
-  return ahead > -2 && ahead < 26 && lat < 2.9;
+  return ahead > -2 && ahead < (n.halfL * 2 + 15) && lat < 3.1;
 }
 
 function updateTraffic(dt){
@@ -121,7 +188,7 @@ function updateTraffic(dt){
     } else {
       n.stopT = 0; n.honkT = 0; n.honked = false;
     }
-    const targetV = blocked ? 0 : n.cruise;
+    const targetV = blocked ? 0 : Math.min(n.cruise, npcFollowCap(n));
     n.v += (targetV - n.v) * Math.min(1, dt * (blocked ? 4.5 : 1.6));
     if (n.v < 0.05 && blocked) n.v = 0;
 
@@ -165,7 +232,7 @@ function updateTraffic(dt){
   npcBoxes.length = 0;
   for (const n of npcs){
     if (!n.group.visible) continue;
-    if (n.dz !== 0) npcBoxes.push({ x0: n.wx - NPC_HALF_W, x1: n.wx + NPC_HALF_W, z0: n.wz - NPC_HALF_L, z1: n.wz + NPC_HALF_L });
-    else npcBoxes.push({ x0: n.wx - NPC_HALF_L, x1: n.wx + NPC_HALF_L, z0: n.wz - NPC_HALF_W, z1: n.wz + NPC_HALF_W });
+    if (n.dz !== 0) npcBoxes.push({ x0: n.wx - n.halfW, x1: n.wx + n.halfW, z0: n.wz - n.halfL, z1: n.wz + n.halfL });
+    else npcBoxes.push({ x0: n.wx - n.halfL, x1: n.wx + n.halfL, z0: n.wz - n.halfW, z1: n.wz + n.halfW });
   }
 }
