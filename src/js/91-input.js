@@ -100,6 +100,13 @@ function setLabels(){
 }
 function setGear(g, force){
   if (state.gear === g) return true;
+  /* 车门开着 / 乘客还在上车：只允许 N 档，D、R 一律挂不上 */
+  if (!force && g !== 'N' && (state.doorOpen || stopPhase === 'boarding')){
+    showToast(state.doorOpen ? '车门未关，只能挂 N 档' : '乘客正在上车，请稍候', 'warn');
+    stickPos = GEAR_POS[state.gear];
+    layoutKnob(); setLabels();
+    return false;
+  }
   state.gear = g;
   gearTxt.textContent = GEAR_NAME[g];
   gearChip.style.color = g === 'D' ? '#9fe4ff' : (g === 'R' ? '#ffc48f' : '#cfd8e2');
@@ -159,6 +166,7 @@ const gearChip = document.getElementById('gearChip');
 
 function setDoorState(open){
   state.doorOpen = open;
+  if (open) setGear('N', true);   // 开门自动回空挡
   doorTxt.textContent = open ? '已开' : '已关';
   btnDoor.classList.toggle('on', open);
 }
