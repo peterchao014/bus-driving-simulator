@@ -218,7 +218,7 @@ function updateTraffic(dt){
 
     /* 贴近玩家（无论蹭上还是只差一点）：先原地停 1 秒，再沿玩家方向的反侧倒车 */
     const tooClose = blocking && ahead < 9.5;
-    if ((touch || tooClose) && n.revT <= 0 && n.pauseT <= 0 && n.cool <= 0){
+    if ((touch || tooClose) && n.revT <= 0 && n.pauseT <= 0 && !n.waiting && n.cool <= 0){
       n.pauseT = 1.0; n.cool = 8;
       n.recoilDir = ahead > 0 ? -1 : 1;   // 玩家在前方 → 往后退；玩家在后 → 被顶向前
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
@@ -229,11 +229,16 @@ function updateTraffic(dt){
       n.pauseT -= dt;                                  // 停住 1 秒
       n.v += (0 - n.v) * Math.min(1, dt * 9);
       if (n.pauseT <= 0){ n.pauseT = 0; n.revT = 1.4; }
+    } else if (n.waiting){
+      /* 倒完就停住，等前方没有玩家再继续走 */
+      n.v += (0 - n.v) * Math.min(1, dt * 9);
+      if (Math.abs(n.v) < 0.05) n.v = 0;
+      if (!(ahead > 0 && ahead < 34 && lat < 3.0)) n.waiting = false;
     } else if (n.revT > 0){
       n.revT -= dt;
       targetV = 3.2 * (n.recoilDir || -1);   // 反向倒车
       n.v += (targetV - n.v) * Math.min(1, dt * 6);
-      if (n.revT <= 0) n.revT = 0;
+      if (n.revT <= 0){ n.revT = 0; n.waiting = true; }   // 退开后原地等
     } else {
       if (blocking){
         n.clearT = 0;
