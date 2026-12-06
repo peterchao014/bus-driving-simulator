@@ -216,8 +216,9 @@ function updateTraffic(dt){
     n.honkCool = Math.max(0, n.honkCool - dt);
     n.cool = Math.max(0, n.cool - dt);
 
-    /* 蹭上玩家：先原地停 1 秒，再沿撞击反方向倒车 */
-    if (touch && n.revT <= 0 && n.pauseT <= 0 && n.cool <= 0){
+    /* 贴近玩家（无论蹭上还是只差一点）：先原地停 1 秒，再沿玩家方向的反侧倒车 */
+    const tooClose = blocking && ahead < 9.5;
+    if ((touch || tooClose) && n.revT <= 0 && n.pauseT <= 0 && n.cool <= 0){
       n.pauseT = 1.0; n.cool = 8;
       n.recoilDir = ahead > 0 ? -1 : 1;   // 玩家在前方 → 往后退；玩家在后 → 被顶向前
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
