@@ -2,7 +2,7 @@
    6.5 NPC 公交（右侧两车道同向 + 左侧一车道逆向）
    ============================================================ */
 const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB）
-const NPC_COUNT = 17;   // 约为上一版 2/3，避免路上一片车                 // 公交与小轿车混流，总量
+const NPC_COUNT = 12;   // 车流再减一档，避免前后贴一片                 // 公交与小轿车混流，总量
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
 const NPC_LANE_RIGHT = 4.47;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
@@ -115,13 +115,13 @@ function npcSpawn(n){
   const px = bus.position.x, pz = bus.position.z;
 
   /* 55% 直接投放到玩家正在跑的主路：多数是前方同向车辆，少数是对向车 */
-  if (Math.random() < 0.40){
+  if (Math.random() < 0.35){
     const sameDir = Math.random() < 0.72;
     const dsign = sameDir ? pr.sgn : -pr.sgn;
     n.dx = pr.alongZ ? 0 : dsign;
     n.dz = pr.alongZ ? dsign : 0;
     n.base = pr.base;
-    const dist = 32 + Math.random() * 130;
+    const dist = 45 + Math.random() * 170;
     n.along = (pr.alongZ ? pz : px) + pr.sgn * dist;
     /* 同向走正向那一车道，对向走黄线那侧的那一条（各自逻辑车道都是 4.47） */
     n.laneTarget = NPC_LANE_RIGHT;
@@ -175,24 +175,7 @@ function initTraffic(){
   }
 }
 
-/* 判断某个车道在我们前方是否空着（用于选避让车道） */
-function laneClear(n, lane){
-  const dir = n.dz !== 0 ? n.dz : n.dx;
-  for (const o of npcs){
-    if (o === n) continue;
-    if (Math.abs(o.base - n.base) > 0.01) continue;
-    if ((o.dz !== 0 ? o.dz : o.dx) !== dir) continue;
-    if (Math.abs(o.laneNow - lane) > 2.3) continue;
-    const gap = (o.along - n.along) * dir;
-    if (gap > -8 && gap < 36) return false;
-  }
-  return true;
-}
 
-/* 这辆车是顺着道路方向，还是逆向的 */
-function npcIsForward(n){
-  return (n.dz !== 0 ? n.dz : n.dx) === routeDirFor(n.dz !== 0, n.base);
-}
 
 /* 同车道前方有车时跟随，避免互相穿过 */
 function npcFollowCap(n){
@@ -215,10 +198,8 @@ function updateTraffic(dt){
   for (const n of npcs){
     const dir = n.dz !== 0 ? n.dz : n.dx;
 
-    /* 车道柔性过渡 */
-    const dLane = n.laneTarget - n.laneNow;
-    if (Math.abs(dLane) > 0.02) n.laneNow += dLane * Math.min(1, dt * 5.0);
-    else n.laneNow = n.laneTarget;
+    /* 车道固定：NPC 不跨车道、不横向挪动，永远走自己那条 */
+    n.laneNow = n.homeLane;
 
     /* 与玩家的相对位置（在 NPC 自己的车身坐标里） */
     const rx = bx - n.wx, rz = bz - n.wz;
@@ -226,43 +207,35 @@ function updateTraffic(dt){
     const lat = Math.abs(rx * (-n.dz) + rz * n.dx);       // 横向偏离
 
     const touch = ahead > -7 && ahead < n.halfL + 6 && lat < 3.1;   // 已经蹭上了
-    const blocking = ahead > 2 && ahead < 32 && lat < 2.9;          // 前方有我挡着
+    const blocking = ahead > 2 && ahead < 34 && lat < 2.9;          // 前方有我挡着
 
     n.honkCool = Math.max(0, n.honkCool - dt);
     n.cool = Math.max(0, n.cool - dt);
 
-    /* 蹭上玩家：倒车让路，并挪去草地 */
+    /* 蹭上玩家：倒车让开一点 */
     if (touch && n.revT <= 0 && n.cool <= 0){
-      n.revT = 1.5; n.cool = 7;
-      n.laneTarget = laneClear(n, NPC_LANE_MID) ? NPC_LANE_MID : n.homeLane;
+      n.revT = 1.4; n.cool = 7;
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
     }
 
     let targetV;
     if (n.revT > 0){
       n.revT -= dt;
-      targetV = -3.6;
+      targetV = -3.2;
       n.v += (targetV - n.v) * Math.min(1, dt * 6);
       if (n.revT <= 0) n.revT = 0;
     } else {
       if (blocking){
         n.clearT = 0;
-        /* 只有顺向车可以借中间车道绕过去；借道不成（中间也堵）就原地排队等 */
-        const passable = npcIsForward(n) && laneClear(n, NPC_LANE_MID);
-        if (passable && n.laneTarget === n.homeLane) n.laneTarget = NPC_LANE_MID;
         if (!n.wasBlocking && n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 6; }
-        /* 越靠近玩家越慢：32 米开始收油，8 米停住；能借道就边慢边并出去 */
-        const room = clamp((ahead - 8) / 24, 0, 1);
-        targetV = passable ? n.cruise * (0.45 + 0.55 * room) : n.cruise * room;
+        /* 离玩家越近越慢：34 米开始收油，8 米停住 */
+        targetV = n.cruise * clamp((ahead - 8) / 26, 0, 1);
       } else {
         n.clearT += dt;
-        /* 玩家就在旁边时不急着并回原车道，免得贴脸 */
-        const playerNear = Math.abs(ahead) < 14 && lat < 9.5;
-        if (n.clearT > 2.5 && !playerNear) n.laneTarget = n.homeLane;
         targetV = Math.min(n.cruise, npcFollowCap(n));
       }
       n.wasBlocking = blocking;
-      n.v += (targetV - n.v) * Math.min(1, dt * 2.2);
+      n.v += (targetV - n.v) * Math.min(1, dt * 3.0);
       if (n.v < 0) n.v = 0;
     }
 
