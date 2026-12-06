@@ -130,19 +130,19 @@ const AUDIO = (function(){
   /* 车辆高速掠过身边：一阵由远及近再远去的气流噪声 */
   function passby(relSpd){
     if (!ready || muted) return;
-    const t = ctx.currentTime, dur = 0.9;
+    const t = ctx.currentTime, dur = 1.6;
     const amp = Math.min(0.075, 0.03 + Math.max(0, relSpd) * 0.0022);
 
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
     const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
     bp.frequency.setValueAtTime(650, t);
-    bp.frequency.linearRampToValueAtTime(1500, t + dur * 0.38);   // 靠近时音高抬升
+    bp.frequency.linearRampToValueAtTime(1500, t + dur * 0.42);   // 靠近时音高抬升
     bp.frequency.linearRampToValueAtTime(600, t + dur);           // 远去时落下
     bp.Q.value = 1.1;
 
     const g = ctx.createGain();
     g.gain.setValueAtTime(0.0001, t);
-    g.gain.linearRampToValueAtTime(amp, t + dur * 0.3);
+    g.gain.linearRampToValueAtTime(amp, t + dur * 0.34);
     g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
 
     src.connect(bp); bp.connect(g); g.connect(master);
@@ -154,7 +154,7 @@ const AUDIO = (function(){
     rum.frequency.linearRampToValueAtTime(70, t + dur);
     const rg = ctx.createGain();
     rg.gain.setValueAtTime(0.0001, t);
-    rg.gain.linearRampToValueAtTime(amp * 0.35, t + dur * 0.32);
+    rg.gain.linearRampToValueAtTime(amp * 0.35, t + dur * 0.36);
     rg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
     rum.connect(rg); rg.connect(master);
     rum.start(t); rum.stop(t + dur + 0.02);

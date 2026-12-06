@@ -123,9 +123,11 @@ function npcSpawn(n){
     n.base = pr.base;
     const dist = 45 + Math.random() * 170;
     n.along = (pr.alongZ ? pz : px) + pr.sgn * dist;
-    /* 同向走正向那一车道，对向走黄线那侧的那一条（各自逻辑车道都是 4.47） */
-    n.laneTarget = NPC_LANE_RIGHT;
-    n.laneNow = NPC_LANE_RIGHT;
+    /* 同向车随机落在右侧两车道之一；对向车走黄线那侧 */
+    const laneOff = sameDir ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID) : NPC_LANE_RIGHT;
+    n.homeLane = laneOff;
+    n.laneTarget = laneOff;
+    n.laneNow = laneOff;
   } else {
     const alongZ = Math.random() < 0.5;
     const near = Math.round((alongZ ? px : pz) / GRID);
@@ -139,8 +141,10 @@ function npcSpawn(n){
     n.base = base;
     n.along = (alongZ ? pz : px) + (Math.random() < 0.5 ? -1 : 1) * (22 + Math.random() * 140);
 
-    n.laneTarget = NPC_LANE_RIGHT;                    // 每条路只占自己那一条车道
-    n.laneNow = NPC_LANE_RIGHT;
+    const laneOff = sameDir ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID) : NPC_LANE_RIGHT;
+    n.homeLane = laneOff;
+    n.laneTarget = laneOff;
+    n.laneNow = laneOff;
   }
 
   /* 车型：公交约三成，其余小轿车；尺寸与速度随车型变化 */
@@ -152,7 +156,7 @@ function npcSpawn(n){
   n.carMesh.visible = !isBus;
   n.cruise = isBus ? 11 + Math.random() * 4 : 16 + Math.random() * 8;   // 轿车跑得更快
   n.v = n.cruise;
-  n.homeLane = NPC_LANE_RIGHT;
+  n.homeLane = n.laneNow; n.pauseT = 0;
   n.revT = 0; n.cool = 0; n.clearT = 0; n.honkCool = 0; n.wasBlocking = false;
   n.passCool = 0; n.prevAlong = undefined;
   n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
@@ -212,15 +216,19 @@ function updateTraffic(dt){
     n.honkCool = Math.max(0, n.honkCool - dt);
     n.cool = Math.max(0, n.cool - dt);
 
-    /* 蹭上玩家：沿撞击的相反方向倒车让开 */
-    if (touch && n.revT <= 0 && n.cool <= 0){
-      n.revT = 1.4; n.cool = 7;
+    /* 蹭上玩家：先原地停 1 秒，再沿撞击反方向倒车 */
+    if (touch && n.revT <= 0 && n.pauseT <= 0 && n.cool <= 0){
+      n.pauseT = 1.0; n.cool = 8;
       n.recoilDir = ahead > 0 ? -1 : 1;   // 玩家在前方 → 往后退；玩家在后 → 被顶向前
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
     }
 
     let targetV;
-    if (n.revT > 0){
+    if (n.pauseT > 0){
+      n.pauseT -= dt;                                  // 停住 1 秒
+      n.v += (0 - n.v) * Math.min(1, dt * 9);
+      if (n.pauseT <= 0){ n.pauseT = 0; n.revT = 1.4; }
+    } else if (n.revT > 0){
       n.revT -= dt;
       targetV = 3.2 * (n.recoilDir || -1);   // 反向倒车
       n.v += (targetV - n.v) * Math.min(1, dt * 6);
@@ -259,7 +267,9 @@ function updateTraffic(dt){
         n.dx = ndx; n.dz = ndz;
         if (n.dz !== 0){ n.base = wx; n.along = wz; }
         else { n.base = wz; n.along = wx; }
-        n.laneTarget = n.homeLane; n.clearT = 0; n.revT = 0;
+        const fwd = (n.dz !== 0 ? n.dz : n.dx) === routeDirFor(n.dz !== 0, n.base);
+        n.homeLane = fwd ? (Math.random() < 0.5 ? NPC_LANE_RIGHT : NPC_LANE_MID) : NPC_LANE_RIGHT;
+        n.laneTarget = n.homeLane; n.clearT = 0; n.revT = 0; n.pauseT = 0;
         npcApply(n);
       }
       n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
