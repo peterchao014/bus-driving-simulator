@@ -259,7 +259,10 @@ function updateTraffic(dt){
         targetV = Math.min(n.cruise, npcFollowCap(n));
       }
       n.wasBlocking = blocking;
-      n.v += (targetV - n.v) * Math.min(1, dt * 3.0);
+      /* 一发现前方有障碍就立刻产生制动力：需要减速时响应系数放大，并限幅到 12 m/s² 的刹车力度 */
+      const needSlow = targetV < n.v;
+      n.v += (targetV - n.v) * Math.min(1, dt * (needSlow ? 12.0 : 3.0));
+      if (needSlow) n.v = Math.max(targetV, n.v - 12.0 * dt);
       if (n.v < 0) n.v = 0;
     }
 
