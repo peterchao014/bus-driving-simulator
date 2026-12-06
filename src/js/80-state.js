@@ -3,6 +3,7 @@
    ============================================================ */
 const state = {
   v: 0, yaw: 0, gear: 'D', wheelDeg: 0, distance: 0,
+  crashSlow: false, npcContact: false,
   gas: false, brake: false,
   offroad: false, offroadBlend: 0,
   doorOpen: false, doorAmt: 0,
@@ -27,5 +28,6 @@ let served = 0;
   const rx = -leg.dz, rz = leg.dx;
   bus.position.set(leg.sx + leg.dx * 30 + rx * LANE_O, 0, leg.sz + leg.dz * 30 + rz * LANE_O);
   state.yaw = 0;
+  state.crashSlow = false; state.npcContact = false;
   bus.rotation.y = 0;
 })();

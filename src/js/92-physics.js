@@ -89,6 +89,17 @@ function updatePhysics(dt){
 
   resolveCollision();
 
+  /* 撞到 NPC 车：不做瞬间反弹，速度按 6.5m/s² 缓慢降到 0（120km/h 约 5 秒停住） */
+  if (state.crashSlow){
+    const dec = 6.5 * dt;
+    if (Math.abs(state.v) <= dec){
+      state.v = 0;
+      if (!state.npcContact) state.crashSlow = false;
+    } else {
+      state.v -= Math.sign(state.v) * dec;
+    }
+  }
+
   wheelSpin.rotation.z = -state.wheelDeg * Math.PI / 180;
 
   for (const w of wiperPivots){
@@ -128,22 +139,32 @@ function pushOutShell(b, sx, sz, r){
 }
 
 function resolveCollision(){
-  let hit = false;
+  state.npcContact = false;
   const bx = bus.position.x, bz = bus.position.z;
   const yaw = state.yaw;
   const fx = -Math.sin(yaw) * BUS_HALF_L, fz = -Math.cos(yaw) * BUS_HALF_L;
   const shells = SHELL_T.map(t => [bx + fx * t, bz + fz * t]);
-  const test = (b) => {
-    for (const [sx, sz] of shells) if (pushOutShell(b, sx, sz, BUS_SHELL_R)) hit = true;
+
+  /* 固定物（楼、树、路灯、站台）：硬碰，仍然弹一下 */
+  let hitStatic = false;
+  const testStatic = (b) => {
+    for (const [sx, sz] of shells) if (pushOutShell(b, sx, sz, BUS_SHELL_R)) hitStatic = true;
   };
   for (const [, g] of cells){
     const ud = g.userData;
     if (Math.abs(ud.cx - bx) > 180 || Math.abs(ud.cz - bz) > 180) continue;
-    for (const b of ud.boxes) test(b);
+    for (const b of ud.boxes) testStatic(b);
   }
-  for (const b of stationBoxes) test(b);
-  for (const b of npcBoxes) test(b);
-  if (hit){
+  for (const b of stationBoxes) testStatic(b);
+
+  /* NPC 车辆：不硬弹，改为缓慢减速到 0 */
+  let hitNpc = false;
+  const testNpc = (b) => {
+    for (const [sx, sz] of shells) if (pushOutShell(b, sx, sz, BUS_SHELL_R)) hitNpc = true;
+  };
+  for (const b of npcBoxes) testNpc(b);
+
+  if (hitStatic){
     if (Math.abs(state.v) > 2 && performance.now() - lastCrashToast > 2200){
       AUDIO.thud();
       showToast('撞到障碍物了！', 'warn');
@@ -151,4 +172,14 @@ function resolveCollision(){
     }
     state.v *= -0.12;
   }
+  if (hitNpc){
+    state.npcContact = true;
+    state.crashSlow = true;
+    if (!state.wasNpcContact && Math.abs(state.v) > 1.5 && performance.now() - lastCrashToast > 2200){
+      AUDIO.thud();
+      showToast('追尾了，正在缓缓停车…', 'warn');
+      lastCrashToast = performance.now();
+    }
+  }
+  state.wasNpcContact = hitNpc;
 }
