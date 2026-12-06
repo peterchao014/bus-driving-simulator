@@ -212,16 +212,17 @@ function updateTraffic(dt){
     n.honkCool = Math.max(0, n.honkCool - dt);
     n.cool = Math.max(0, n.cool - dt);
 
-    /* 蹭上玩家：倒车让开一点 */
+    /* 蹭上玩家：沿撞击的相反方向倒车让开 */
     if (touch && n.revT <= 0 && n.cool <= 0){
       n.revT = 1.4; n.cool = 7;
+      n.recoilDir = ahead > 0 ? -1 : 1;   // 玩家在前方 → 往后退；玩家在后 → 被顶向前
       if (n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 4.5; }
     }
 
     let targetV;
     if (n.revT > 0){
       n.revT -= dt;
-      targetV = -3.2;
+      targetV = 3.2 * (n.recoilDir || -1);   // 反向倒车
       n.v += (targetV - n.v) * Math.min(1, dt * 6);
       if (n.revT <= 0) n.revT = 0;
     } else {

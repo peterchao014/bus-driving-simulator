@@ -166,7 +166,7 @@ function resolveCollision(){
       showToast('撞到障碍物了！', 'warn');
       lastCrashToast = performance.now();
     }
-    state.v *= -0.12;
+    state.v *= -0.2;   // 以原速度的 1/5 反向弹开
   }
   if (hitNpc){
     state.npcContact = true;
