@@ -5,6 +5,7 @@ const npcBoxes = [];              // 每帧重建的 NPC 碰撞箱（世界 AABB
 const NPC_COUNT = 12;   // 车流再减一档，避免前后贴一片                 // 公交与小轿车混流，总量
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
+const PLAYER_HALF_L = 5.35;        // 玩家车长 11.2m 的一半
 const NPC_LANE_RIGHT = 4.47;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
 const NPC_LANE_MID = 0.0;         // 中间车道：只作为避让/超车用
 const NPC_LANE_OPP = 4.47;        // 逆向车用同一条逻辑车道（物理上落在黄线另一侧）
@@ -216,14 +217,16 @@ function updateTraffic(dt){
     const ahead = rx * n.dx + rz * n.dz;                  // 玩家在我前方多正面
     const lat = Math.abs(rx * (-n.dz) + rz * n.dx);       // 横向偏离
 
-    const touch = ahead > -7 && ahead < n.halfL + 6 && lat < 3.1;   // 已经蹭上了
-    const blocking = ahead > 2 && ahead < 34 && lat < 2.9;          // 前方有我挡着
+    /* 用“保险杠间距”而不是车身中心距，才不会算到自己已经贴脸 */
+    const gap = ahead - (n.halfL + PLAYER_HALF_L);
+    const touch = gap > -1 && gap < 1.2 && lat < 3.1;               // 真的贴上了（兜底）
+    const blocking = gap > 0 && gap < 26 && lat < 2.9;              // 前方有玩家
 
     n.honkCool = Math.max(0, n.honkCool - dt);
     n.cool = Math.max(0, n.cool - dt);
 
     /* 贴近玩家（无论蹭上还是只差一点）：先原地停 1 秒，再沿玩家方向的反侧倒车 */
-    const tooClose = blocking && ahead < 9.5;
+    const tooClose = blocking && gap < 2.2;
     if ((touch || tooClose) && n.revT <= 0 && n.pauseT <= 0 && !n.waiting && n.cool <= 0){
       n.pauseT = 1.0; n.cool = 8;
       n.recoilDir = ahead > 0 ? -1 : 1;   // 玩家在前方 → 往后退；玩家在后 → 被顶向前
@@ -239,7 +242,7 @@ function updateTraffic(dt){
       /* 倒完就停住，等前方没有玩家再继续走 */
       n.v += (0 - n.v) * Math.min(1, dt * 9);
       if (Math.abs(n.v) < 0.05) n.v = 0;
-      if (!(ahead > 0 && ahead < 34 && lat < 3.0)) n.waiting = false;
+      if (!(gap > 0 && gap < 28 && lat < 3.0)) n.waiting = false;
     } else if (n.revT > 0){
       n.revT -= dt;
       targetV = 3.2 * (n.recoilDir || -1);   // 反向倒车
@@ -249,8 +252,8 @@ function updateTraffic(dt){
       if (blocking){
         n.clearT = 0;
         if (!n.wasBlocking && n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 6; }
-        /* 离玩家越近越慢：34 米开始收油，8 米停住 */
-        targetV = n.cruise * clamp((ahead - 8) / 26, 0, 1);
+        /* 离玩家越近越慢：26 米开始收油，1.5 米（保险杠）停死 */
+        targetV = n.cruise * clamp((gap - 1.5) / 24.5, 0, 1);
       } else {
         n.clearT += dt;
         targetV = Math.min(n.cruise, npcFollowCap(n));
@@ -261,6 +264,13 @@ function updateTraffic(dt){
     }
 
     n.along += n.v * dt * dir;     // along 沿道路坐标恒随行进方向增长/减小
+
+    /* 硬约束：与玩家保险杠间距不小于 1.5 米（绝对不会碰到） */
+    if (gap > -60 && gap < 1.5 && lat < 3.2 && ahead > 0){
+      n.along -= (1.5 - gap) * dir;
+      if (n.v > 0) n.v = 0;
+      npcApply(n);
+    }
 
     /* 硬约束：不许和前车贴到 1 米以内（减速惯性也不会顶上去） */
     const lead = npcLeadInfo(n);
