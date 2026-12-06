@@ -115,7 +115,7 @@ function npcSpawn(n){
   const px = bus.position.x, pz = bus.position.z;
 
   /* 55% 直接投放到玩家正在跑的主路：多数是前方同向车辆，少数是对向车 */
-  if (Math.random() < 0.55){
+  if (Math.random() < 0.40){
     const sameDir = Math.random() < 0.72;
     const dsign = sameDir ? pr.sgn : -pr.sgn;
     n.dx = pr.alongZ ? 0 : dsign;
@@ -150,10 +150,11 @@ function npcSpawn(n){
   n.halfW = isBus ? NPC_BUS_HALF_W : NPC_CAR_HALF_W;
   n.busMesh.visible = isBus;
   n.carMesh.visible = !isBus;
-  n.cruise = isBus ? 9 + Math.random() * 4 : 13 + Math.random() * 7;   // 轿车跑得更快
+  n.cruise = isBus ? 11 + Math.random() * 4 : 16 + Math.random() * 8;   // 轿车跑得更快
   n.v = n.cruise;
   n.homeLane = NPC_LANE_RIGHT;
   n.revT = 0; n.cool = 0; n.clearT = 0; n.honkCool = 0; n.wasBlocking = false;
+  n.passCool = 0; n.prevAlong = undefined;
   n.nextCross = n.along + (n.dz !== 0 ? n.dz : n.dx) * GRID;
   npcApply(n);
   n.group.visible = true;
@@ -250,7 +251,9 @@ function updateTraffic(dt){
         const passable = npcIsForward(n) && laneClear(n, NPC_LANE_MID);
         if (passable && n.laneTarget === n.homeLane) n.laneTarget = NPC_LANE_MID;
         if (!n.wasBlocking && n.honkCool <= 0){ AUDIO.honk(); n.honkCool = 6; }
-        targetV = passable ? n.cruise * 0.85 : 0;
+        /* 越靠近玩家越慢：32 米开始收油，8 米停住；能借道就边慢边并出去 */
+        const room = clamp((ahead - 8) / 24, 0, 1);
+        targetV = passable ? n.cruise * (0.45 + 0.55 * room) : n.cruise * room;
       } else {
         n.clearT += dt;
         /* 玩家就在旁边时不急着并回原车道，免得贴脸 */
@@ -289,6 +292,20 @@ function updateTraffic(dt){
     }
 
     npcApply(n);
+
+    /* 高速从身边掠过 → 一声“呼——” */
+    const pfX = -Math.sin(state.yaw), pfZ = -Math.cos(state.yaw);
+    const prX = -pfZ, prZ = pfX;
+    const rpx = n.wx - bx, rpz = n.wz - bz;
+    const alongP = rpx * pfX + rpz * pfZ;
+    const latP = Math.abs(rpx * prX + rpz * prZ);
+    n.passCool = Math.max(0, n.passCool - dt);
+    if (n.prevAlong !== undefined && Math.sign(alongP) !== Math.sign(n.prevAlong) &&
+        latP > 2.2 && latP < 9.5 && n.passCool <= 0 && Math.abs(n.v) > 7){
+      AUDIO.passby(Math.abs(n.v) - Math.max(0, state.v) * 0.3);
+      n.passCool = 3.2;
+    }
+    n.prevAlong = alongP;
 
     /* 离玩家太远 → 重新投放 */
     const dxp = n.wx - bx, dzp = n.wz - bz;

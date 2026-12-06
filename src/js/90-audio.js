@@ -127,6 +127,39 @@ const AUDIO = (function(){
     });
   }
 
+  /* 车辆高速掠过身边：一阵由远及近再远去的气流噪声 */
+  function passby(relSpd){
+    if (!ready || muted) return;
+    const t = ctx.currentTime, dur = 0.9;
+    const amp = Math.min(0.075, 0.03 + Math.max(0, relSpd) * 0.0022);
+
+    const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
+    const bp = ctx.createBiquadFilter(); bp.type = 'bandpass';
+    bp.frequency.setValueAtTime(650, t);
+    bp.frequency.linearRampToValueAtTime(1500, t + dur * 0.38);   // 靠近时音高抬升
+    bp.frequency.linearRampToValueAtTime(600, t + dur);           // 远去时落下
+    bp.Q.value = 1.1;
+
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(amp, t + dur * 0.3);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+
+    src.connect(bp); bp.connect(g); g.connect(master);
+    src.start(t); src.stop(t + dur + 0.02);
+
+    // 低频胎噪尾音
+    const rum = ctx.createOscillator(); rum.type = 'triangle';
+    rum.frequency.setValueAtTime(120, t);
+    rum.frequency.linearRampToValueAtTime(70, t + dur);
+    const rg = ctx.createGain();
+    rg.gain.setValueAtTime(0.0001, t);
+    rg.gain.linearRampToValueAtTime(amp * 0.35, t + dur * 0.32);
+    rg.gain.exponentialRampToValueAtTime(0.0001, t + dur);
+    rum.connect(rg); rg.connect(master);
+    rum.start(t); rum.stop(t + dur + 0.02);
+  }
+
   return {
     init,
     engine,
@@ -144,6 +177,7 @@ const AUDIO = (function(){
         setTimeout(() => tone(104, 0.09, 0.0144, 'triangle'), (DOOR_T - 0.14) * 1000);
       }
     },
+    passby,
     /* NPC 双音喇叭 */
     honk(){
       if (!ready || muted) return;

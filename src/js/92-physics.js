@@ -92,12 +92,8 @@ function updatePhysics(dt){
   /* 撞到 NPC 车：不做瞬间反弹，速度按 6.5m/s² 缓慢降到 0（120km/h 约 5 秒停住） */
   if (state.crashSlow){
     const dec = 6.5 * dt;
-    if (Math.abs(state.v) <= dec){
-      state.v = 0;
-      if (!state.npcContact) state.crashSlow = false;
-    } else {
-      state.v -= Math.sign(state.v) * dec;
-    }
+    if (Math.abs(state.v) <= dec) state.v = 0;
+    else state.v -= Math.sign(state.v) * dec;
   }
 
   wheelSpin.rotation.z = -state.wheelDeg * Math.PI / 180;
@@ -174,12 +170,13 @@ function resolveCollision(){
   }
   if (hitNpc){
     state.npcContact = true;
-    state.crashSlow = true;
+    state.crashSlow = true;   // 仅在贴着车的这几帧减速，分开后立刻能加速
     if (!state.wasNpcContact && Math.abs(state.v) > 1.5 && performance.now() - lastCrashToast > 2200){
       AUDIO.thud();
       showToast('追尾了，正在缓缓停车…', 'warn');
       lastCrashToast = performance.now();
     }
   }
+  if (!hitNpc) state.crashSlow = false;   // 没再碰到 → 恢复正常油门响应
   state.wasNpcContact = hitNpc;
 }
