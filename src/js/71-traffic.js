@@ -181,20 +181,26 @@ function initTraffic(){
 
 
 
-/* 同车道前方有车时跟随，避免互相穿过 */
-function npcFollowCap(n){
-  const gap = n.halfL * 2 + 7;
-  let cap = Infinity;
+/* 同车道最近的前车（含 1 米保险杠距离） */
+function npcLeadInfo(n){
+  let best = null;
   for (const o of npcs){
     if (o === n) continue;
     const rx = o.wx - n.wx, rz = o.wz - n.wz;
     const ahead = rx * n.dx + rz * n.dz;
     const lat = Math.abs(rx * (-n.dz) + rz * n.dx);
-    if (ahead > 0 && ahead < gap && lat < (n.halfW + o.halfW + 0.4)){
-      cap = Math.min(cap, Math.max(0, o.v * 0.92));
-    }
+    if (ahead <= 0.3 || lat > (n.halfW + o.halfW + 0.3)) continue;
+    const bumper = ahead - (n.halfL + o.halfL);        // 我车头到它车尾的空隙
+    if (!best || bumper < best.bumper) best = { bumper };
   }
-  return cap;
+  return best;
+}
+
+/* 跟车限速：空隙越小越慢，1 米处降为 0 */
+function npcFollowCap(n){
+  const lead = npcLeadInfo(n);
+  if (!lead) return Infinity;
+  return lead.bumper <= 1 ? 0 : (lead.bumper - 1) * 2.4;
 }
 
 function updateTraffic(dt){
@@ -255,6 +261,14 @@ function updateTraffic(dt){
     }
 
     n.along += n.v * dt * dir;     // along 沿道路坐标恒随行进方向增长/减小
+
+    /* 硬约束：不许和前车贴到 1 米以内（减速惯性也不会顶上去） */
+    const lead = npcLeadInfo(n);
+    if (lead && lead.bumper < 1){
+      n.along -= (1 - lead.bumper) * dir;
+      if (n.v > 0) n.v = 0;
+      npcApply(n);
+    }
 
     /* 到达路口：随机直行 / 右转 / 左转 */
     const dirSign = dir;
