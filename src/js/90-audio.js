@@ -130,7 +130,7 @@ const AUDIO = (function(){
   /* 车辆高速掠过身边：一阵由远及近再远去的气流噪声 */
   function passby(relSpd){
     if (!ready || muted) return;
-    const t = ctx.currentTime, dur = 1.6;
+    const t = ctx.currentTime, dur = 2.2;
     const amp = Math.min(0.075, 0.03 + Math.max(0, relSpd) * 0.0022);
 
     const src = ctx.createBufferSource(); src.buffer = noiseBuf; src.loop = true;
