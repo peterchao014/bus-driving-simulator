@@ -6,9 +6,9 @@ const NPC_COUNT = 12;   // 车流再减一档，避免前后贴一片           
 const NPC_BUS_L = 11.2, NPC_BUS_HALF_L = 5.6, NPC_BUS_HALF_W = 1.55;
 const NPC_CAR_L = 4.6,  NPC_CAR_HALF_L = 2.35, NPC_CAR_HALF_W = 0.95;
 const PLAYER_HALF_L = 5.35;        // 玩家车长 11.2m 的一半
-const NPC_LANE_RIGHT = 4.47;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
+const NPC_LANE_RIGHT = 5.45;      // 各方向自己的那条行驶车道（右向量随方向翻转，所以同号）
 const NPC_LANE_MID = 0.0;         // 中间车道：只作为避让/超车用
-const NPC_LANE_OPP = 4.47;        // 逆向车用同一条逻辑车道（物理上落在黄线另一侧）
+const NPC_LANE_OPP = 5.45;        // 逆向车用同一条逻辑车道（物理上落在黄线另一侧）
 
 const npcWheelGeo = (() => {
   const g = new THREE.CylinderGeometry(0.56, 0.56, 0.36, 10);

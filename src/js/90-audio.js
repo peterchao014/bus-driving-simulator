@@ -51,8 +51,8 @@ const AUDIO = (function(){
     eng.osc.frequency.value = f;
     eng.osc2.frequency.value = f * 2.04;
     eng.lp.frequency.value = 230 + k * 540;
-    eng.eg.gain.value = 0.030 + k * 0.115 + (gas ? 0.030 : 0);
-    eng.ng.gain.value = k * 0.085;
+    eng.eg.gain.value = 0.020 + k * 0.078 + (gas ? 0.020 : 0);
+    eng.ng.gain.value = k * 0.058;
   }
 
   function hiss(dur, gain, freq){

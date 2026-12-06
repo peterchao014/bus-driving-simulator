@@ -2,8 +2,8 @@
    6. 路网与街景（三车道 + 十字路口）
    ============================================================ */
 const GRID = 220;     // 道路中心线间距（一个街区）
-const RW = 7.0;       // 道路半宽（三车道共 14 米）
-const LANE_O = 4.67;  // 最右侧车道中心偏移
+const RW = 8.6;       // 道路半宽（三车道共 17.2 米）
+const LANE_O = 5.72;  // 最右侧车道中心偏移（车道路宽 5.73）
 const WALK_W = 3.2;   // 人行道宽
 const CELL = GRID;    // 分块边长 = 一个街区
 
@@ -177,30 +177,30 @@ function buildCell(ix, iz){
     const x0 = Math.max(cx - RW, X0), x1 = Math.min(cx + RW, X1);
     if (x1 - x0 < 0.05) continue;
     const sgn = routeDirFor(true, cx);          // 同向车流沿 z 的符号
-    const dashX = cx - sgn * 2.33;              // 同向两车道之间的白虚线
-    const yellowX = cx + sgn * 2.33;            // 同向与逆向之间的黄实线
+    const dashX = cx - sgn * 2.87;              // 同向两车道之间的白虚线
+    const yellowX = cx + sgn * 2.87;            // 同向与逆向之间的黄实线
     const segs = segSub(Z0, Z1, hHoles);
     for (const [a, b] of segs){
       roadB.rect(x0, x1, a, b, 4);
       dashLine(dashB, dashX, a, b, true);
       yellowB.rect(yellowX - 0.09, yellowX + 0.09, a, b, 1);
-      edgeB.rect(cx - 6.62, cx - 6.44, a, b, 1);
-      edgeB.rect(cx + 6.44, cx + 6.62, a, b, 1);
+      edgeB.rect(cx - 8.22, cx - 8.04, a, b, 1);
+      edgeB.rect(cx + 8.04, cx + 8.22, a, b, 1);
     }
   }
   for (const cz of [czB, czT]){
     const z0 = Math.max(cz - RW, Z0), z1 = Math.min(cz + RW, Z1);
     if (z1 - z0 < 0.05) continue;
     const sgn = routeDirFor(false, cz);         // 同向车流沿 x 的符号
-    const dashZ = cz + sgn * 2.33;
-    const yellowZ = cz - sgn * 2.33;
+    const dashZ = cz + sgn * 2.87;
+    const yellowZ = cz - sgn * 2.87;
     const segs = segSub(X0, X1, vHoles);
     for (const [a, b] of segs){
       roadB.rect(a, b, z0, z1, 4);
       dashLine(dashB, dashZ, a, b, false);
       yellowB.rect(a, b, yellowZ - 0.09, yellowZ + 0.09, 1);
-      edgeB.rect(a, b, cz - 6.62, cz - 6.44, 1);
-      edgeB.rect(a, b, cz + 6.44, cz + 6.62, 1);
+      edgeB.rect(a, b, cz - 8.22, cz - 8.04, 1);
+      edgeB.rect(a, b, cz + 8.04, cz + 8.22, 1);
     }
   }
   for (const cx of [cxL, cxR]){
