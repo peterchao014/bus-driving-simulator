@@ -28,6 +28,7 @@ function loop(){
     drawCluster();
   }
 
+  MIRROR.update(renderer);
   renderer.render(scene, camera);
 
   if (!started){

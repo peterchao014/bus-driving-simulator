@@ -165,14 +165,152 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
     doorLeaves.push({ pivot, dir, hinge, leafW });
   }
 
-  /* 后视镜 */
-  box(lam({ color: 0xb7c2cd }), 0.05, 0.05, 0.26, -1.50, 1.92, -5.28);
-  const mir = box(lam({ color: 0x9fb6c9 }), 0.05, 0.30, 0.14, -1.64, 1.88, -5.44);
-  mir.rotation.y = 0.30;
+  /* ---------------- 司机座椅（带座盆、靠背、头枕、扶手） ---------------- */
+  const seatM = lam({ color: 0x223040 });
+  const seatM2 = lam({ color: 0x2d3d4e });
+  const armM = lam({ color: 0x1a2028 });
+  box(armM, 0.34, 0.42, 0.34, -0.66, 0.72, -2.34);          // 座底立柱
+  box(armM, 0.62, 0.08, 0.60, -0.66, 0.93, -2.34);          // 滑轨底座
+  box(seatM, 0.56, 0.12, 0.54, -0.66, 1.01, -2.34);         // 坐垫
+  box(seatM2, 0.09, 0.11, 0.50, -0.36, 1.06, -2.34);        // 侧翼（右）
+  box(seatM2, 0.09, 0.11, 0.50, -0.96, 1.06, -2.34);        // 侧翼（左）
+  const backrest = box(seatM, 0.18, 0.74, 0.52, -0.92, 1.44, -2.46);
+  backrest.rotation.z = 0.10;
+  box(seatM2, 0.12, 0.60, 0.16, -0.95, 1.44, -2.66);        // 靠背侧翼
+  box(seatM2, 0.12, 0.60, 0.16, -0.95, 1.44, -2.26);
+  const headrest = box(seatM, 0.16, 0.24, 0.36, -0.94, 1.86, -2.46);
+  headrest.rotation.z = 0.10;
+  for (const z of [-2.16, -2.66]){                           // 左右扶手
+    box(armM, 0.30, 0.06, 0.09, -0.52, 1.20, z);
+    box(armM, 0.05, 0.16, 0.09, -0.68, 1.12, z);
+  }
 
-  /* 司机座椅 */
-  box(M.dash3, 0.56, 0.10, 0.52, -0.66, 0.95, -2.35);
-  box(M.dash3, 0.10, 0.72, 0.52, -0.95, 1.42, -2.60);
+  /* ---------------- 仪表台细节：出风口 / 按键 / 小屏 / 杯架 ---------------- */
+  for (const x of [-0.10, 0.30, 0.70]){
+    box(M.dash3, 0.16, 0.09, 0.05, x, 1.02, -4.66, bus).rotation.x = -0.2;
+  }
+  for (let i = 0; i < 6; i++){
+    const b = box(M.dash3, 0.10, 0.05, 0.03, -1.20 + i * 0.12, 0.86, -4.70);
+    b.rotation.x = -0.06;
+    if (i % 3 === 0){
+      const led = new THREE.Mesh(new THREE.PlaneGeometry(0.03, 0.03), new THREE.MeshBasicMaterial({ color: i === 0 ? 0x35d17a : 0xf0b040 }));
+      led.position.set(-1.20 + i * 0.12, 0.885, -4.685);
+      bus.add(led);
+    }
+  }
+  box(M.dash2, 0.26, 0.18, 0.05, 0.38, 0.88, -4.70);        // 小控制盒
+  const cupholder = new THREE.Mesh(new THREE.CylinderGeometry(0.055, 0.05, 0.09, 12), M.dash3);
+  cupholder.position.set(1.02, 1.03, -4.62); bus.add(cupholder);
+
+  /* ---------------- 侧窗玻璃 + 窗框立柱 ---------------- */
+  const sideGlass = new THREE.MeshBasicMaterial({ color: 0xd6ecff, transparent: true, opacity: 0.10, depthWrite: false });
+  for (const sx of [-1, 1]){
+    for (const [z0, z1] of [[-5.30, -3.10], [-2.60, 5.30]]){
+      const pane = new THREE.Mesh(new THREE.PlaneGeometry(z1 - z0, 0.90), sideGlass);
+      pane.rotation.y = sx > 0 ? -Math.PI / 2 : Math.PI / 2;
+      pane.position.set(sx * (BUS_HW + 0.01), 1.99, (z0 + z1) / 2);
+      bus.add(pane);
+      for (const z of [z0, z1]){
+        box(M.trim, 0.09, 0.96, 0.09, sx * BUS_HW, 1.99, z);
+      }
+    }
+  }
+
+  /* ---------------- 车厢内顶部扶手杆 + 吊环 ---------------- */
+  const railM = lam({ color: 0xc9d3dd });
+  for (const sx of [-0.86, 0.86]){
+    const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 10.4, 8), railM);
+    rail.rotation.x = Math.PI / 2;
+    rail.position.set(sx, 2.52, 0.0); bus.add(rail);
+    for (const z of [-4.0, -2.2, -0.4, 1.4, 3.2, 4.9]){
+      const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 6, 12), armM);
+      strap.position.set(sx, 2.40, z); bus.add(strap);
+      const hang = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.12, 0.05), armM);
+      hang.position.set(sx, 2.45, z); bus.add(hang);
+    }
+  }
+  for (const z of [-5.0, -2.8, 0.2, 3.0, 5.2]){                // 顶部到侧墙的连接杆
+    for (const sx of [-1, 1]){
+      const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.55, 6), railM);
+      strut.rotation.z = Math.PI / 2;
+      strut.position.set(sx * 1.22, 2.62, z); bus.add(strut);
+    }
+  }
+
+  /* ---------------- 乘客座椅（左侧整排，右侧避开门区） ---------------- */
+  const pSeat = lam({ color: 0x35566e });
+  const pSeat2 = lam({ color: 0x27414f });
+  const seatAt = (x, z, faceSign) => {
+    box(armM, 0.10, 0.42, 0.14, x + faceSign * 0.02, 0.76, z);
+    box(pSeat, 0.52, 0.10, 0.50, x, 0.99, z);
+    const bk = box(pSeat2, 0.10, 0.56, 0.50, x - faceSign * 0.24, 1.28, z);
+    bk.rotation.z = -faceSign * 0.10;
+    box(pSeat2, 0.11, 0.20, 0.30, x - faceSign * 0.26, 1.68, z);
+  };
+  for (const z of [-1.10, 0.10, 1.30, 2.50, 3.70, 4.80]) seatAt(-1.16, z, 1);
+  for (const z of [-1.10, 0.10, 1.30, 2.50, 3.70, 4.80]) seatAt(1.16, z, -1);
+})();
+
+
+/* ============================================================
+   后视镜：车外左右盲区镜 + 车内实时反射镜（渲染目标）
+   ============================================================ */
+const MIRROR = (function(){
+  const mirrorFrame = lam({ color: 0x1c2127 });
+  const armMat = lam({ color: 0x2a323a });
+
+  /* --- 车外两侧后视镜 --- */
+  for (const sx of [-1, 1]){
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.30, 0.055, 0.055), armMat);
+    arm.position.set(sx * 1.63, 2.02, -5.30); bus.add(arm);
+    const arm2 = new THREE.Mesh(new THREE.BoxGeometry(0.055, 0.16, 0.055), armMat);
+    arm2.position.set(sx * 1.76, 1.95, -5.30); bus.add(arm2);
+    const housing = new THREE.Mesh(new THREE.BoxGeometry(0.09, 0.44, 0.24), mirrorFrame);
+    housing.position.set(sx * 1.79, 1.86, -5.29);
+    housing.rotation.y = sx * 0.22;
+    bus.add(housing);
+    const glassMat = new THREE.MeshBasicMaterial({ color: 0xa9c2d6 });
+    const gl = new THREE.Mesh(new THREE.PlaneGeometry(0.20, 0.38), glassMat);
+    gl.rotation.y = sx > 0 ? -Math.PI / 2 - sx * 0.22 : Math.PI / 2 - sx * 0.22;
+    gl.position.set(sx * (1.79 - 0.05), 1.86, -5.29);
+    bus.add(gl);
+  }
+
+  /* --- 车内后视镜：低分辨率离屏渲染，每 2 帧刷新一次 --- */
+  const rt = new THREE.WebGLRenderTarget(256, 128, { minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter });
+  rt.texture.colorSpace = THREE.SRGBColorSpace;
+  const rearCam = new THREE.PerspectiveCamera(56, 2.0, 0.3, 700);
+  rearCam.position.set(0, 2.34, 6.10);
+  rearCam.rotation.y = Math.PI;              // 朝车尾方向看
+  bus.add(rearCam);
+
+  const group = new THREE.Group();
+  group.position.set(0.55, 2.34, -5.10);
+  bus.add(group);
+  const frame = new THREE.Mesh(new THREE.BoxGeometry(0.82, 0.42, 0.06), mirrorFrame);
+  group.add(frame);
+  const brim = new THREE.Mesh(new THREE.BoxGeometry(0.88, 0.03, 0.09), armMat);
+  brim.position.y = 0.21; group.add(brim);
+  const mirrorMat = new THREE.MeshBasicMaterial({ map: rt.texture });
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(0.74, 0.34), mirrorMat);
+  glass.position.z = 0.033;
+  group.add(glass);
+  const stem = new THREE.Mesh(new THREE.CylinderGeometry(0.024, 0.024, 0.62, 6), armMat);
+  stem.position.set(0, 0.44, -0.03); stem.rotation.x = 0.16; group.add(stem);
+  const mount = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.05, 0.14), armMat);
+  mount.position.set(0, 0.74, -0.05); group.add(mount);
+
+  let tick = 0;
+  return {
+    update(renderer){
+      tick++;
+      if (tick % 2) return;                  // 隔帧刷新，省一半开销
+      const prev = renderer.getRenderTarget();
+      renderer.setRenderTarget(rt);
+      renderer.render(scene, rearCam);
+      renderer.setRenderTarget(prev);
+    }
+  };
 })();
 
 camera.position.set(-0.62, 1.72, -3.02);
