@@ -54,7 +54,7 @@ canvas.addEventListener('pointermove', (e) => {
   lookPX = e.clientX; lookPY = e.clientY;
   if (isRotated){ const lx = -dy, ly = dx; dx = lx; dy = ly; }
   const f = flip2(dx, dy); dx = f[0]; dy = f[1];
-  state.lookYaw = clamp(state.lookYaw - dx * 0.0058, -1.2, 1.2);
+  state.lookYaw = clamp(state.lookYaw - dx * 0.0058, -3.05, 3.05);
   state.lookPitch = clamp(state.lookPitch + dy * 0.0042, -0.30, 0.34);
 });
 const endLook = () => { lookDrag = false; };

@@ -161,10 +161,89 @@ function addShelter(parent, x, z){
   plate2.rotation.y = Math.PI / 2; plate2.position.set(x + 0.125, 2.6, z - 3.1); parent.add(plate2);
 }
 
+/* ---------------- 加油站（每 5 个路口一座） ---------------- */
+const gasStations = new Map();
+const GAS_SIGN_MAT = (function(){
+  const c = document.createElement('canvas'); c.width = 320; c.height = 160;
+  const x = c.getContext('2d');
+  x.fillStyle = '#0f8a4d'; x.fillRect(0, 0, 320, 160);
+  x.fillStyle = '#ffffff';
+  x.textAlign = 'center';
+  x.font = 'bold 66px "PingFang SC","Microsoft YaHei",sans-serif';
+  x.fillText('加油站', 160, 76);
+  x.font = 'bold 30px sans-serif';
+  x.fillText('GAS  STATION', 160, 124);
+  return new THREE.MeshBasicMaterial({ map: texFrom(c) });
+})();
+
+function addGasStation(parent, gx, gz){
+  const apronM = lam({ color: 0x525860 });
+  const padM = lam({ color: 0x646b74 });
+  const canopyM = lam({ color: 0xeef3f7 });
+  const stripeM = lam({ color: 0x12924f });
+  const bodyM = lam({ color: 0xdfe6ee });
+  const scrM = new THREE.MeshBasicMaterial({ color: 0x2ea0d6 });
+
+  /* 场地铺装 */
+  const apron = new THREE.Mesh(GEO.unitBox, apronM);
+  apron.scale.set(15, 0.07, 19); apron.position.set(gx, 0.06, gz); parent.add(apron);
+
+  /* 顶棚 + 绿色腰线 */
+  const roof = new THREE.Mesh(GEO.unitBox, canopyM);
+  roof.scale.set(14, 0.30, 9.4); roof.position.set(gx, 4.72, gz - 1); parent.add(roof);
+  const band = new THREE.Mesh(GEO.unitBox, stripeM);
+  band.scale.set(14.06, 0.30, 9.46); band.position.set(gx, 4.45, gz - 1); parent.add(band);
+
+  /* 顶棚立柱 */
+  for (const dx of [-6.2, 6.2]){
+    for (const dz of [-3.6, 3.6]){
+      const col = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.22, 4.3, 8), MAT.pole);
+      col.position.set(gx + dx, 2.35, gz - 1 + dz); parent.add(col);
+      parent.userData.boxes && parent.userData.boxes.push({ x0: gx + dx - 0.34, x1: gx + dx + 0.34, z0: gz - 1 + dz - 0.34, z1: gz - 1 + dz + 0.34 });
+    }
+  }
+
+  /* 加油机（两座岛） */
+  for (const dx of [-3.4, 3.4]){
+    const island = new THREE.Mesh(GEO.unitBox, padM);
+    island.scale.set(1.05, 0.24, 3.4); island.position.set(gx + dx, 0.22, gz - 1); parent.add(island);
+    const pump = new THREE.Mesh(GEO.unitBox, bodyM);
+    pump.scale.set(0.66, 1.55, 0.76); pump.position.set(gx + dx, 1.02, gz - 1); parent.add(pump);
+    const cap = new THREE.Mesh(GEO.unitBox, stripeM);
+    cap.scale.set(0.70, 0.22, 0.80); cap.position.set(gx + dx, 1.80, gz - 1); parent.add(cap);
+    for (const sgn of [-1, 1]){
+      const scr = new THREE.Mesh(new THREE.PlaneGeometry(0.42, 0.32), scrM);
+      scr.position.set(gx + dx + sgn * 0.34, 1.28, gz - 1);
+      scr.rotation.y = sgn * Math.PI / 2;
+      parent.add(scr);
+    }
+    parent.userData.boxes && parent.userData.boxes.push({ x0: gx + dx - 0.5, x1: gx + dx + 0.5, z0: gz - 2.8, z1: gz + 0.8 });
+  }
+
+  /* 招牌 */
+  const pole = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 6.0, 8), MAT.pole);
+  pole.position.set(gx - 7.4, 3.0, gz + 6.6); parent.add(pole);
+  const back = new THREE.Mesh(GEO.unitBox, lam({ color: 0x0b5c37 }));
+  back.scale.set(4.4, 2.3, 0.14); back.position.set(gx - 7.4, 6.0, gz + 6.68); parent.add(back);
+  const board = new THREE.Mesh(new THREE.PlaneGeometry(4.2, 2.1), GAS_SIGN_MAT);
+  board.position.set(gx - 7.4, 6.0, gz + 6.6);
+  parent.add(board);
+  const board2 = board.clone(); board2.rotation.y = Math.PI; board2.position.z = gz + 6.75; parent.add(board2);
+  parent.userData.boxes && parent.userData.boxes.push({ x0: gx - 7.75, x1: gx - 7.05, z0: gz + 6.25, z1: gz + 6.95 });
+}
+
 function buildCell(ix, iz){
   const X0 = ix * CELL, X1 = X0 + CELL, Z0 = iz * CELL, Z1 = Z0 + CELL;
   const g = new THREE.Group();
   g.userData = { cx: (X0 + X1) / 2, cz: (Z0 + Z1) / 2, boxes: [] };
+
+  /* 每 5 个路口设一座加油站（放在该街区的路口角上） */
+  const hasStation = (ix % 5 === 0 && iz % 5 === 0);
+  if (hasStation){
+    const gx = X0 + 24, gz = Z0 + 26;
+    addGasStation(g, gx, gz);
+    gasStations.set(ix + '_' + iz, { x: gx, z: gz });
+  }
 
   const roadB = quadBuilder(), walkB = quadBuilder(), dashB = quadBuilder(), edgeB = quadBuilder();
   const yellowB = quadBuilder();
@@ -248,6 +327,7 @@ function buildCell(ix, iz){
   const fz0 = Z0 + RW + WALK_W + 3, fz1 = Z1 - RW - WALK_W - 3;
   for (let r = 0; r < 2; r++){
     for (let c = 0; c < 2; c++){
+      if (hasStation) continue;              // 加油站街区留空，供加油站与场地
       if (rnd() < 0.10) continue;
       const cw = (fx1 - fx0) / 2, ch = (fz1 - fz0) / 2;
       const w = Math.min(cw - 8, 30 + rnd() * 46);

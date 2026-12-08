@@ -22,7 +22,7 @@ function updateView(dt){
     if (Math.abs(state.lookYaw) < 0.002) state.lookYaw = 0;
     if (Math.abs(state.lookPitch) < 0.002) state.lookPitch = 0;
   }
-  camera.position.set(-0.62, 1.72 + bob, -3.02);
+  camera.position.set(-0.62, 1.74 + bob, -3.38);
   camera.rotation.set(
     -0.055 + state.lookPitch + Math.sin(bobPhase * 1.7) * 0.0011 * n,
     state.lookYaw,

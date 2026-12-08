@@ -38,22 +38,22 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
 
   /* 底板 / 车顶 / 后壁 */
   box(M.floor, BUS_W, 0.10, 11.2, 0, 0.55, 0);
-  box(M.ceil, BUS_W, 0.10, 11.2, 0, 2.93, 0);
-  box(M.wall, BUS_W, 2.4, 0.10, 0, 1.62, 5.55);
+  box(M.ceil, BUS_W, 0.10, 11.2, 0, 3.12, 0);
+  box(M.wall, BUS_W, 2.6, 0.10, 0, 1.72, 5.55);
 
   /* 左墙 */
   box(M.wall, 0.10, 0.95, 11.2, -BUS_HW, 1.06, 0);
-  box(M.wall2, 0.10, 0.50, 11.2, -BUS_HW, 2.70, 0);
+  box(M.wall2, 0.10, 0.58, 11.2, -BUS_HW, 2.85, 0);
 
   /* 右墙：留出车门洞 */
   box(M.wall, 0.10, 0.95, 0.75, BUS_HW, 1.06, (DOOR_A - 5.6) / 2);
   box(M.wall, 0.10, 0.95, 8.55, BUS_HW, 1.06, (DOOR_B + 5.6) / 2);
-  box(M.wall2, 0.10, 0.50, 11.2, BUS_HW, 2.70, 0);
+  box(M.wall2, 0.10, 0.58, 11.2, BUS_HW, 2.85, 0);
 
   /* 窗横档 */
   for (const sx of [-1, 1]){
     box(M.trim, 0.12, 0.10, 11.2, sx * BUS_HW, 1.52, 0);
-    box(M.trim, 0.12, 0.10, 11.2, sx * BUS_HW, 2.46, 0);
+    box(M.trim, 0.12, 0.10, 11.2, sx * BUS_HW, 2.56, 0);
   }
 
   /* 前脸 + 仪表台 */
@@ -62,13 +62,13 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
   box(M.dash, 2.95, 0.45, 0.10, 0, 0.78, -5.45);
 
   /* 挡风玻璃 */
-  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.76, 1.86), M.glass);
-  glass.position.set(0, 1.96, -5.40); bus.add(glass);
-  box(M.wall2, 0.26, 1.96, 0.11, -1.42, 1.96, -5.34);
-  box(M.wall2, 0.26, 1.96, 0.11,  1.42, 1.96, -5.34);
-  box(M.trim, 0.30, 0.10, 0.14, -1.42, 2.90, -5.34);
-  box(M.trim, 0.30, 0.10, 0.14,  1.42, 2.90, -5.34);
-  box(M.wall2, BUS_W, 0.14, 0.22, 0, 2.92, -5.40);
+  const glass = new THREE.Mesh(new THREE.PlaneGeometry(2.76, 2.03), M.glass);
+  glass.position.set(0, 2.01, -5.40); bus.add(glass);
+  box(M.wall2, 0.26, 2.05, 0.11, -1.42, 2.01, -5.34);
+  box(M.wall2, 0.26, 2.05, 0.11,  1.42, 2.01, -5.34);
+  box(M.trim, 0.30, 0.10, 0.14, -1.42, 3.06, -5.34);
+  box(M.trim, 0.30, 0.10, 0.14,  1.42, 3.06, -5.34);
+  box(M.wall2, BUS_W, 0.14, 0.22, 0, 3.10, -5.40);
   box(M.wall2, BUS_W, 0.10, 0.22, 0, 1.02, -5.40);
 
   /* 雨刮 */
@@ -87,7 +87,7 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
   }
 
   /* 遮阳板 */
-  const visor = box(M.dash2, 0.94, 0.18, 0.05, -0.74, 2.76, -5.18);
+  const visor = box(M.dash2, 0.94, 0.18, 0.05, -0.74, 2.94, -5.18);
   visor.rotation.x = -0.14;
 
   /* 方向盘 */
@@ -142,8 +142,8 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
 
   /* 顶灯 */
   for (const z of [-3.4, -0.8, 1.8, 4.2]){
-    box(M.light, 1.9, 0.05, 0.16, 0, 2.86, z);
-    box(M.trim, 2.0, 0.03, 0.24, 0, 2.89, z);
+    box(M.light, 1.9, 0.05, 0.16, 0, 3.05, z);
+    box(M.trim, 2.0, 0.03, 0.24, 0, 3.08, z);
   }
 
   /* 车门（两叶横移滑开） */
@@ -221,34 +221,42 @@ const DOOR_A = -4.85, DOOR_B = -2.95;
   for (const sx of [-0.86, 0.86]){
     const rail = new THREE.Mesh(new THREE.CylinderGeometry(0.035, 0.035, 10.4, 8), railM);
     rail.rotation.x = Math.PI / 2;
-    rail.position.set(sx, 2.52, 0.0); bus.add(rail);
+    rail.position.set(sx, 2.70, 0.0); bus.add(rail);
     for (const z of [-4.0, -2.2, -0.4, 1.4, 3.2, 4.9]){
       const strap = new THREE.Mesh(new THREE.TorusGeometry(0.075, 0.014, 6, 12), armM);
-      strap.position.set(sx, 2.40, z); bus.add(strap);
+      strap.position.set(sx, 2.58, z); bus.add(strap);
       const hang = new THREE.Mesh(new THREE.BoxGeometry(0.012, 0.12, 0.05), armM);
-      hang.position.set(sx, 2.45, z); bus.add(hang);
+      hang.position.set(sx, 2.63, z); bus.add(hang);
     }
   }
   for (const z of [-5.0, -2.8, 0.2, 3.0, 5.2]){                // 顶部到侧墙的连接杆
     for (const sx of [-1, 1]){
       const strut = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.55, 6), railM);
       strut.rotation.z = Math.PI / 2;
-      strut.position.set(sx * 1.22, 2.62, z); bus.add(strut);
+      strut.position.set(sx * 1.22, 2.80, z); bus.add(strut);
     }
   }
 
   /* ---------------- 乘客座椅（左侧整排，右侧避开门区） ---------------- */
-  const pSeat = lam({ color: 0x35566e });
-  const pSeat2 = lam({ color: 0x27414f });
+  const pSeat = lam({ color: 0x46718c });
+  const pSeat2 = lam({ color: 0x35576b });
   const seatAt = (x, z, faceSign) => {
-    box(armM, 0.10, 0.42, 0.14, x + faceSign * 0.02, 0.76, z);
-    box(pSeat, 0.52, 0.10, 0.50, x, 0.99, z);
-    const bk = box(pSeat2, 0.10, 0.56, 0.50, x - faceSign * 0.24, 1.28, z);
-    bk.rotation.z = -faceSign * 0.10;
-    box(pSeat2, 0.11, 0.20, 0.30, x - faceSign * 0.26, 1.68, z);
+    /* 不锈钢支腿 */
+    for (const dz of [-0.17, 0.17]){
+      const leg = new THREE.Mesh(new THREE.CylinderGeometry(0.028, 0.028, 0.40, 6), armM);
+      leg.position.set(x + faceSign * 0.04, 0.80, z + dz); bus.add(leg);
+    }
+    box(armM, 0.48, 0.05, 0.52, x, 0.98, z);                     // 座框
+    box(pSeat, 0.48, 0.13, 0.54, x, 1.04, z);                    // 坐垫
+    box(pSeat, 0.06, 0.13, 0.54, x - faceSign * 0.21, 1.00, z);  // 坐垫前沿
+    const bk = box(pSeat2, 0.13, 0.62, 0.52, x - faceSign * 0.24, 1.34, z);
+    bk.rotation.z = -faceSign * 0.13;                            // 靠背微后仰
+    const hr = box(pSeat2, 0.12, 0.18, 0.32, x - faceSign * 0.27, 1.70, z);
+    hr.rotation.z = -faceSign * 0.13;                            // 头枕
+    box(armM, 0.06, 0.05, 0.54, x + faceSign * 0.22, 1.12, z);   // 靠墙扶手条
   };
-  for (const z of [-1.10, 0.10, 1.30, 2.50, 3.70, 4.80]) seatAt(-1.16, z, 1);
-  for (const z of [-1.10, 0.10, 1.30, 2.50, 3.70, 4.80]) seatAt(1.16, z, -1);
+  for (const z of [-0.10, 1.10, 2.30, 3.50, 4.70]) seatAt(-1.16, z, 1);
+  for (const z of [-0.10, 1.10, 2.30, 3.50, 4.70]) seatAt(1.16, z, -1);
 })();
 
 
@@ -313,6 +321,6 @@ const MIRROR = (function(){
   };
 })();
 
-camera.position.set(-0.62, 1.72, -3.02);
+camera.position.set(-0.62, 1.74, -3.38);
 camera.rotation.set(-0.055, 0, 0);
 bus.add(camera);

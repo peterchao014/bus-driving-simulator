@@ -5,6 +5,21 @@ let last = performance.now();
 let started = false;
 let hudT = 0, dialT = 0;
 
+/* 停在加油站附近（<17 米、几乎停稳）自动加油 */
+function updateRefuel(dt){
+  let near = null;
+  for (const s of gasStations.values()){
+    const dx = bus.position.x - s.x, dz = bus.position.z - s.z;
+    if (dx * dx + dz * dz < 17 * 17){ near = s; break; }
+  }
+  if (near && Math.abs(state.v) < 1.6 && state.fuel < 99.6){
+    state.fuel = Math.min(100, state.fuel + 24 * dt);
+    if (!state.refuelShow){ state.refuelShow = true; showToast('加油站：正在加油…'); }
+  } else if (!near){
+    state.refuelShow = false;
+  }
+}
+
 function loop(){
   requestAnimationFrame(loop);
   const now = performance.now();
@@ -15,6 +30,7 @@ function loop(){
   updateChunks();
   updateTraffic(dt);
   updatePhysics(dt);
+  updateRefuel(dt);
   updateStops(dt);
   updateView(dt);
   wheelRing.style.transform = 'rotate(' + state.wheelDeg.toFixed(2) + 'deg)';

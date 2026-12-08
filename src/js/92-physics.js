@@ -68,7 +68,7 @@ function updatePhysics(dt){
 
   const moved = Math.abs(state.v) * dt;
   state.distance += moved;
-  state.fuel = Math.max(4, state.fuel - moved * 0.0020);
+  state.fuel = Math.max(4, state.fuel - moved * 0.0090);   // 油耗加快：满油约跑 11 km
 
   const targetTemp = 46 + Math.min(1, vAbs / MAX_FWD) * 34 + (state.gas ? 3 : 0);
   state.temp += (targetTemp - state.temp) * Math.min(1, dt * 0.022);
