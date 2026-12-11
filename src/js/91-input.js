@@ -43,8 +43,10 @@ wheelWrap.addEventListener('lostpointercapture', endWheel);
 
 /* ---- 拖动画面环视 ---- */
 let lookDrag = false, lookPX = 0, lookPY = 0;
+let tapT = 0, tapX = 0, tapY = 0, downT = 0, downX = 0, downY = 0;
 canvas.addEventListener('pointerdown', (e) => {
   lookDrag = true; lookPX = e.clientX; lookPY = e.clientY;
+  downT = performance.now(); downX = e.clientX; downY = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
   dismissHint();
 });
@@ -57,10 +59,30 @@ canvas.addEventListener('pointermove', (e) => {
   state.lookYaw = clamp(state.lookYaw - dx * 0.0058, -3.05, 3.05);
   state.lookPitch = clamp(state.lookPitch + dy * 0.0042, -0.30, 0.34);
 });
-const endLook = () => { lookDrag = false; };
+const endLook = (e) => {
+  lookDrag = false;
+  /* 双击（两次快速轻点、几乎没移动）→ 视角回正 */
+  const moved = e && ('clientX' in e)
+    ? Math.hypot(e.clientX - downX, e.clientY - downY)
+    : 0;
+  const quick = performance.now() - downT < 260;
+  if (moved < 12 && quick){
+    const now = performance.now();
+    if (now - tapT < 340 && Math.hypot((e ? e.clientX : 0) - tapX, (e ? e.clientY : 0) - tapY) < 40){
+      state.lookYaw = 0;
+      state.lookPitch = 0;
+      tapT = 0;
+      return;
+    }
+    tapT = now;
+    tapX = e && ('clientX' in e) ? e.clientX : 0;
+    tapY = e && ('clientY' in e) ? e.clientY : 0;
+  }
+};
 canvas.addEventListener('pointerup', endLook);
-canvas.addEventListener('pointercancel', endLook);
-canvas.addEventListener('lostpointercapture', endLook);
+const endLookPlain = () => { lookDrag = false; };
+canvas.addEventListener('pointercancel', endLookPlain);
+canvas.addEventListener('lostpointercapture', endLookPlain);
 
 let touchGas = false, touchBrake = false;
 function bindHold(el, on){

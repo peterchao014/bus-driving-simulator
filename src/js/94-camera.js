@@ -16,12 +16,7 @@ function updateView(dt){
   const steerRad = -(state.wheelDeg / MAX_WHEEL_DEG) * 0.30;
   roll += -steerRad * vAbs * 0.0040;
 
-  if (!lookDrag){
-    state.lookYaw *= Math.max(0, 1 - dt * 2.6);
-    state.lookPitch *= Math.max(0, 1 - dt * 2.6);
-    if (Math.abs(state.lookYaw) < 0.002) state.lookYaw = 0;
-    if (Math.abs(state.lookPitch) < 0.002) state.lookPitch = 0;
-  }
+  /* 视角不再自动回正，只有双击画面才回到正前方 */
   camera.position.set(-0.62, 1.74 + bob, -3.38);
   camera.rotation.set(
     -0.055 + state.lookPitch + Math.sin(bobPhase * 1.7) * 0.0011 * n,
