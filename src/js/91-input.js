@@ -46,6 +46,7 @@ let lookDrag = false, lookPX = 0, lookPY = 0;
 let tapT = 0, tapX = 0, tapY = 0, downT = 0, downX = 0, downY = 0;
 canvas.addEventListener('pointerdown', (e) => {
   lookDrag = true; lookPX = e.clientX; lookPY = e.clientY;
+  state.lookReset = false;             // 手指一动就取消回正
   downT = performance.now(); downX = e.clientX; downY = e.clientY;
   try { canvas.setPointerCapture(e.pointerId); } catch(_) {}
   dismissHint();
@@ -57,7 +58,7 @@ canvas.addEventListener('pointermove', (e) => {
   if (isRotated){ const lx = -dy, ly = dx; dx = lx; dy = ly; }
   const f = flip2(dx, dy); dx = f[0]; dy = f[1];
   state.lookYaw = clamp(state.lookYaw - dx * 0.0058, -3.05, 3.05);
-  state.lookPitch = clamp(state.lookPitch + dy * 0.0042, -0.30, 0.34);
+  state.lookPitch = clamp(state.lookPitch - dy * 0.0042, -0.34, 0.30);   // 上滑抬头、下滑低头
 });
 const endLook = (e) => {
   lookDrag = false;
@@ -69,8 +70,7 @@ const endLook = (e) => {
   if (moved < 12 && quick){
     const now = performance.now();
     if (now - tapT < 340 && Math.hypot((e ? e.clientX : 0) - tapX, (e ? e.clientY : 0) - tapY) < 40){
-      state.lookYaw = 0;
-      state.lookPitch = 0;
+      state.lookReset = true;         // 标记为缓动回正
       tapT = 0;
       return;
     }

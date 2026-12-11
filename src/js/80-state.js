@@ -10,7 +10,7 @@ const state = {
   engineOn: false,
   wiper: false, wiperPhase: 0,
   fuel: 100, temp: 42,
-  lookYaw: 0, lookPitch: 0,
+  lookYaw: 0, lookPitch: 0, lookReset: false,
 };
 
 const MAX_WHEEL_DEG = 148;
