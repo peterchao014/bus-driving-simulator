@@ -5,7 +5,16 @@ function roadDist(){
   const x = bus.position.x, z = bus.position.z;
   const dx = Math.abs(x - Math.round(x / GRID) * GRID);
   const dz = Math.abs(z - Math.round(z / GRID) * GRID);
-  return Math.min(dx, dz);
+  let d = Math.min(dx, dz);
+  /* 加油站场地与进出辅道也算路面：车速与主路一致，不抖不减速 */
+  for (const r of pavedRects){
+    const ox = x < r.x0 ? r.x0 - x : (x > r.x1 ? x - r.x1 : 0);
+    const oz = z < r.z0 ? r.z0 - z : (z > r.z1 ? z - r.z1 : 0);
+    if (ox === 0 && oz === 0) return 0;
+    const dd = Math.hypot(ox, oz);
+    if (dd < d) d = dd;
+  }
+  return d;
 }
 
 function updatePhysics(dt){

@@ -163,6 +163,7 @@ function addShelter(parent, x, z){
 
 /* ---------------- 加油站（每 5 个路口一座） ---------------- */
 const gasStations = new Map();
+const pavedRects = [];       // 加油站场地 + 进出辅道，视作铺装路面（不算越野）
 const GAS_SIGN_MAT = (function(){
   const c = document.createElement('canvas'); c.width = 320; c.height = 160;
   const x = c.getContext('2d');
@@ -176,7 +177,7 @@ const GAS_SIGN_MAT = (function(){
   return new THREE.MeshBasicMaterial({ map: texFrom(c) });
 })();
 
-function addGasStation(parent, gx, gz){
+function addGasStation(parent, gx, gz, roadZ){
   const apronM = lam({ color: 0x525860 });
   const padM = lam({ color: 0x646b74 });
   const canopyM = lam({ color: 0xeef3f7 });
@@ -187,6 +188,39 @@ function addGasStation(parent, gx, gz){
   /* 场地铺装 */
   const apron = new THREE.Mesh(GEO.unitBox, apronM);
   apron.scale.set(15, 0.07, 19); apron.position.set(gx, 0.06, gz); parent.add(apron);
+
+  /* 从主车道接一条进出辅道（跨过人行道，带缓坡与入口标线） */
+  const dW = 4.4;                                   // 辅道半宽
+  const dz0 = roadZ + RW - 0.4, dz1 = gz - 9.5 + 1.2;
+  const dLen = dz1 - dz0;
+  const drive = new THREE.Mesh(GEO.unitBox, apronM);
+  drive.scale.set(dW * 2, 0.16, dLen);
+  drive.position.set(gx, 0.16, (dz0 + dz1) / 2);
+  parent.add(drive);
+  /* 路缘缓坡（人行道那段带一点斜面，开上去不颠） */
+  const ramp = new THREE.Mesh(GEO.unitBox, apronM);
+  ramp.scale.set(dW * 2, 0.06, WALK_W + 1.4);
+  ramp.position.set(gx, 0.215, roadZ + RW + (WALK_W + 1.4) / 2 - 0.2);
+  parent.add(ramp);
+  /* 辅道两侧白边线 */
+  for (const sx of [-1, 1]){
+    const edge = new THREE.Mesh(new THREE.PlaneGeometry(0.16, dLen), MAT.lineWhite);
+    edge.rotation.x = -Math.PI / 2;
+    edge.position.set(gx + sx * (dW - 0.18), 0.262, (dz0 + dz1) / 2);
+    parent.add(edge);
+  }
+  /* 入口导向箭头（简洁两块白条） */
+  for (const [zz, w] of [[roadZ + RW + 1.2, 2.0], [roadZ + RW + 3.6, 1.2]]){
+    const mark = new THREE.Mesh(new THREE.PlaneGeometry(w, 0.22), MAT.lineWhite);
+    mark.rotation.x = -Math.PI / 2;
+    mark.position.set(gx, 0.264, zz);
+    parent.add(mark);
+  }
+
+  /* 记入铺装区域：场地 + 辅道 + 缓坡 */
+  pavedRects.push({ x0: gx - 7.5, x1: gx + 7.5, z0: gz - 9.5, z1: gz + 9.5 });
+  pavedRects.push({ x0: gx - dW, x1: gx + dW, z0: dz0, z1: dz1 });
+  pavedRects.push({ x0: gx - dW, x1: gx + dW, z0: roadZ + RW - 0.6, z1: roadZ + RW + WALK_W + 1.2 });
 
   /* 顶棚 + 绿色腰线 */
   const roof = new THREE.Mesh(GEO.unitBox, canopyM);
@@ -241,7 +275,7 @@ function buildCell(ix, iz){
   const hasStation = (ix % 5 === 0 && iz % 5 === 0);
   if (hasStation){
     const gx = X0 + 24, gz = Z0 + 26;
-    addGasStation(g, gx, gz);
+    addGasStation(g, gx, gz, Z0);
     gasStations.set(ix + '_' + iz, { x: gx, z: gz });
   }
 
