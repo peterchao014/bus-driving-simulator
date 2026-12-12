@@ -51,6 +51,23 @@ function genRoute(sx0, sz0, dx0, dz0, tStart){
 
 routeLegs.push(...genRoute(0, 0, 0, -1, 30));
 
+/* 站后地标占地：预先算出每站后方地标的中心，建楼时避开，给地标留出广场 */
+const LM_SETBACK = 16.5;      // 地标在站台后方再退 16.5 米
+const LM_CLEAR = 16;          // 地标广场半径（不盖楼）
+const STOP_SPOTS = [];
+function computeStopSpots(){
+  for (const l of routeLegs){
+    if (l.stT === null || l.stT === undefined) continue;
+    const t = clamp(l.stT, 60, l.len - 20);
+    const rx = -l.dz, rz = l.dx;
+    const x = l.sx + l.dx * t + rx * (RW + 1.5 + LM_SETBACK);
+    const z = l.sz + l.dz * t + rz * (RW + 1.5 + LM_SETBACK);
+    if (STOP_SPOTS.some(p => Math.abs(p.x - x) < 3 && Math.abs(p.z - z) < 3)) continue;
+    STOP_SPOTS.push({ x, z, r: LM_CLEAR });
+  }
+}
+computeStopSpots();
+
 /* 矩形拼合器 */
 function quadBuilder(){
   const P = [], U = [], I = [];
@@ -369,6 +386,8 @@ function buildCell(ix, iz){
       const h = 15 + rnd() * 36;
       const bx = fx0 + c * cw + cw / 2 + (rnd() - 0.5) * (cw - w - 6);
       const bz = fz0 + r * ch + ch / 2 + (rnd() - 0.5) * (ch - d - 6);
+      /* 地标广场范围内不盖楼 */
+      if (STOP_SPOTS.some(p => Math.abs(p.x - bx) < p.r + w / 2 && Math.abs(p.z - bz) < p.r + d / 2)) continue;
       const b = new THREE.Mesh(GEO.unitBox, MAT.building[Math.floor(rnd() * MAT.building.length)]);
       b.scale.set(w, h, d); b.position.set(bx, h / 2 + 1.4, bz); g.add(b);
       const shop = new THREE.Mesh(GEO.unitBox, MAT.shop[Math.floor(rnd() * MAT.shop.length)]);
@@ -405,6 +424,7 @@ function buildCell(ix, iz){
     mm.compose(pp, qq, ss); leafI.setMatrixAt(li++, mm);
   }
   for (const [tvx, tvz] of treePos){
+    if (STOP_SPOTS.some(p => Math.abs(p.x - tvx) < p.r && Math.abs(p.z - tvz) < p.r)) continue;
     g.userData.boxes.push({ x0: tvx - 0.5, x1: tvx + 0.5, z0: tvz - 0.5, z1: tvz + 0.5 });
   }
   trunkI.instanceMatrix.needsUpdate = true;
