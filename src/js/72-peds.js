@@ -6,7 +6,7 @@ const PED_SW_OFF = RW + WALK_W / 2;   // 人行道中心线（距路中心 10.2 
 const PED_LIE_T = 3.2;                // 倒地停留
 const PED_RAISE_T = 0.75;             // 起身
 const PED_FALL_T = 0.34;              // 倒下
-const PED_SCALE = 2.0;                // 整体放大（身高翻倍）
+const PED_SCALE = 1.333;              // 整体缩放（约 2.16 米高）
 
 const PED_GEO = {
   leg: new THREE.BoxGeometry(0.15, 0.70, 0.17).translate(0, -0.35, 0),
