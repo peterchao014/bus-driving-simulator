@@ -29,6 +29,7 @@ function loop(){
 
   updateChunks();
   updateTraffic(dt);
+  updatePeds(dt);
   updatePhysics(dt);
   updateRefuel(dt);
   updateStops(dt);
@@ -60,6 +61,7 @@ setLabels();
 state.fuel = 100;
 updateChunks();
 initTraffic();
+initPeds();
 updateView(0.016);
 drawCluster();
 requestAnimationFrame(loop);
