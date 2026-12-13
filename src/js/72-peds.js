@@ -1,11 +1,12 @@
 /* ============================================================
    6.6 人行道行人：沿人行道行走，被车撞倒 → 躺一会 → 起身回到人行道
    ============================================================ */
-const PED_N = 26;
+const PED_N = 32;
 const PED_SW_OFF = RW + WALK_W / 2;   // 人行道中心线（距路中心 10.2 米）
 const PED_LIE_T = 3.2;                // 倒地停留
 const PED_RAISE_T = 0.75;             // 起身
 const PED_FALL_T = 0.34;              // 倒下
+const PED_SCALE = 2.0;                // 整体放大（身高翻倍）
 
 const PED_GEO = {
   leg: new THREE.BoxGeometry(0.15, 0.70, 0.17).translate(0, -0.35, 0),
@@ -43,19 +44,22 @@ function makePed(i){
   hair.scale.set(1, 0.72, 1); hair.position.y = 1.55; g.add(hair);
 
   const legL = new THREE.Mesh(PED_GEO.leg, pants);
-  legL.position.set(-0.11, 0.72, 0); g.add(legL);
+  legL.position.set(-0.11, 0.74, 0); g.add(legL);
   const legR = new THREE.Mesh(PED_GEO.leg, pants);
-  legR.position.set(0.11, 0.72, 0); g.add(legR);
+  legR.position.set(0.11, 0.74, 0); g.add(legR);
+  /* 鞋跟着腿一起动，倒地时不会浮在半空 */
   const shoeL = new THREE.Mesh(PED_GEO.hip, PED_MATS.shoe);
-  shoeL.scale.set(0.34, 0.28, 0.55); shoeL.position.set(-0.11, 0.06, -0.03); g.add(shoeL);
-  const shoeR = shoeL.clone(); shoeR.position.x = 0.11; g.add(shoeR);
+  shoeL.scale.set(0.40, 0.50, 0.92); shoeL.position.set(0, -0.66, -0.02); legL.add(shoeL);
+  const shoeR = new THREE.Mesh(PED_GEO.hip, PED_MATS.shoe);
+  shoeR.scale.set(0.40, 0.50, 0.92); shoeR.position.set(0, -0.66, -0.02); legR.add(shoeR);
 
   const armL = new THREE.Mesh(PED_GEO.arm, shirt);
   armL.position.set(-0.255, 1.31, 0); g.add(armL);
   const armR = new THREE.Mesh(PED_GEO.arm, shirt);
   armR.position.set(0.255, 1.31, 0); g.add(armR);
 
-  return { group: g, legL, legR, armL, armR, shoeL, shoeR };
+  g.scale.setScalar(PED_SCALE);
+  return { group: g, legL, legR, armL, armR, shoeL, shoeR, head };
 }
 
 const peds = [];
@@ -120,7 +124,8 @@ function initPeds(){
     const m = makePed(i);
     scene.add(m.group);
     const p = { group: m.group, legL: m.legL, legR: m.legR, armL: m.armL, armR: m.armR,
-                shoeL: m.shoeL, shoeR: m.shoeR, x: 0, z: 0, yaw: 0, swing: 0 };
+                shoeL: m.shoeL, shoeR: m.shoeR, head: m.head,
+                x: 0, z: 0, yaw: 0, swing: 0, crumple: 0 };
     peds.push(p);
     pedSpawn(p);
   }
@@ -136,7 +141,8 @@ function pedHit(p){
   const relx = p.x - bus.position.x, relz = p.z - bus.position.z;
   const along = relx * fx + relz * fz;
   const lat = relx * rx + relz * rz;
-  if (Math.abs(along) > BUS_HALF_L + 0.35 || Math.abs(lat) > BUS_SHELL_R + 0.4) return;
+  const pr = 0.34 * PED_SCALE;          // 行人体宽半径
+  if (Math.abs(along) > BUS_HALF_L + pr || Math.abs(lat) > BUS_SHELL_R + pr) return;
 
   const s = Math.sign(state.v);
   p.x += fx * s * 0.85;                 // 被撞飞一点，别卡在车底下
@@ -200,12 +206,14 @@ function updatePeds(dt){
       p.t += dt;
       const k = Math.min(1, p.t / PED_FALL_T);
       p.tilt = -(Math.PI / 2) * (1 - Math.pow(1 - k, 3));
+      p.crumple = k;
       if (k >= 1){ p.state = 'down'; p.t = 0; p.tilt = -Math.PI / 2; }
 
     /* ---------- 躺着 ---------- */
     } else if (p.state === 'down'){
       p.t += dt;
       p.tilt = -Math.PI / 2;
+      p.crumple = 1;
       if (p.t > PED_LIE_T){ p.state = 'rise'; p.t = 0; }
 
     /* ---------- 起身 ---------- */
@@ -213,7 +221,8 @@ function updatePeds(dt){
       p.t += dt;
       const k = Math.min(1, p.t / PED_RAISE_T);
       p.tilt = -(Math.PI / 2) * (1 - k * k);
-      if (k >= 1){ p.tilt = 0; p.state = 'return'; p.hitCool = 0.8; }
+      p.crumple = 1 - k;
+      if (k >= 1){ p.tilt = 0; p.crumple = 0; p.state = 'return'; p.hitCool = 0.8; }
     }
 
     /* ---------- 摆腿 + 落位 ---------- */
@@ -222,14 +231,22 @@ function updatePeds(dt){
     p.phase += dt * (walking ? 5.2 : 0);
     const target = Math.sin(p.phase) * 0.55 * amp;
     p.swing += (target - p.swing) * Math.min(1, dt * 12);
-    p.legL.rotation.x = p.swing;
-    p.legR.rotation.x = -p.swing;
-    p.armL.rotation.x = -p.swing * 0.8;
-    p.armR.rotation.x = p.swing * 0.8;
+    const cr = clamp(p.crumple, 0, 1), wk = 1 - cr;
+    /* 走路摆动 ↔ 倒地后蜷曲，两套姿势按 crumple 混合 */
+    p.legL.rotation.x = p.swing * wk - cr * 0.34;
+    p.legR.rotation.x = -p.swing * wk - cr * 0.14;
+    p.legL.rotation.z = -cr * 0.52;
+    p.legR.rotation.z = cr * 0.44;
+    p.armL.rotation.x = -p.swing * 0.8 * wk - cr * 0.18;
+    p.armR.rotation.x = p.swing * 0.8 * wk - cr * 0.10;
+    p.armL.rotation.z = -cr * 0.95;
+    p.armR.rotation.z = cr * 0.80;
+    p.head.rotation.x = -cr * 0.16;
+    p.head.rotation.y = cr * 0.55;
 
     const gy = pedGroundY(p.x, p.z);
     const bob = walking ? Math.abs(Math.sin(p.phase)) * 0.025 : 0;
-    p.group.position.set(p.x, gy + bob + (p.tilt ? Math.abs(Math.sin(p.tilt)) * 0.15 : 0), p.z);
+    p.group.position.set(p.x, gy + bob + (p.tilt ? Math.abs(Math.sin(p.tilt)) * 0.15 * PED_SCALE : 0), p.z);
     p.group.rotation.y = p.yaw;
     p.group.rotation.x = p.tilt;
 
